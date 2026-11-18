@@ -1,34 +1,54 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { users } from '@/data'
+import { http } from '@/api/http'
 import type { User } from '@/types'
 
-const KEY = 'smartstock.userId'
-const defaultUser = users[0]! // the owner; the "!" says this always exists
-
-function loadUser(): User {
-  try {
-    const savedId = localStorage.getItem(KEY)
-    return users.find((u) => u.id === savedId) ?? defaultUser
-  } catch {
-    return defaultUser
-  }
+export interface RegisterInput {
+  businessName: string
+  businessType: string
+  name: string
+  email: string
+  password: string
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  // Starts as the saved user, or the owner if nothing is saved.
-  const currentUser = ref<User>(loadUser())
+  const currentUser = ref<User | null>(null)
+  const isInitializing = ref(true)
 
-  function switchRole(role: User['role']) {
-    const user = users.find((u) => u.role === role)
-    if (!user) return
-    currentUser.value = user
+  async function restoreSession() {
+    if (!isInitializing.value) return
     try {
-      localStorage.setItem(KEY, user.id)
+      currentUser.value = await http<User>('/auth/me')
     } catch {
-      // storage can be blocked; the switch still works until reload
+      currentUser.value = null
+    } finally {
+      isInitializing.value = false
     }
   }
 
-  return { currentUser, switchRole }
+  async function login(email: string, password: string) {
+    const response = await http<{ user: User }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    currentUser.value = response.user
+  }
+
+  async function register(input: RegisterInput) {
+    const response = await http<{ user: User }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    currentUser.value = response.user
+  }
+
+  async function logout() {
+    try {
+      await http<void>('/auth/logout', { method: 'POST' })
+    } finally {
+      currentUser.value = null
+    }
+  }
+
+  return { currentUser, isInitializing, restoreSession, login, register, logout }
 })

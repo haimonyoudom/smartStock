@@ -61,7 +61,7 @@ export const useProductsStore = defineStore('products', () => {
     stockMovements.value.unshift({
       id: `m-adj-${Date.now()}`,
       productId,
-      userId: auth.currentUser.id,
+      userId: auth.currentUser?.id ?? '',
       movementType: 'ADJUSTMENT',
       quantityChange: change,
       reason: reason.trim(),

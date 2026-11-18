@@ -32,7 +32,9 @@ npm install
 
 ### Run the Application
 
-Start the API and frontend development server in separate terminals from the `frontend` directory.
+Start the NestJS API and frontend development server in separate terminals from the
+`frontend` directory. The `api` script starts the backend from `../api`; it no
+longer starts JSON Server.
 
 Terminal 1:
 

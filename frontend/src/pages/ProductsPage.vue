@@ -20,7 +20,7 @@ const { products, status, error } = storeToRefs(productsStore)
 
 onMounted(() => productsStore.fetchAll())
 
-const canManage = computed(() => auth.currentUser.role === 'OWNER')
+const canManage = computed(() => auth.currentUser?.role === 'OWNER')
 const message = ref('')
 const search = ref('')
 const filteredProducts = computed(() =>

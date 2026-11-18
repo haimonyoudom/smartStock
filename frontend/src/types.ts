@@ -2,13 +2,20 @@
 
 export type Role = 'OWNER' | 'CASHIER'
 
+export interface Business {
+  id: string
+  name: string
+  businessType: string
+}
+
 export interface User {
   id: string
+  businessId: string
   name: string
   email: string
   role: Role
   active: boolean
-  // passwordHash is not here: the backend never sends it to the frontend
+  business: Business
 }
 
 export interface Product {

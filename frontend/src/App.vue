@@ -1,22 +1,28 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import { useAuthStore } from '@/stores/auth'
+import router from '@/router'
 
 const auth = useAuthStore()
+
+onMounted(() => {
+  void auth.restoreSession()
+})
+
+async function logout() {
+  await auth.logout()
+  await router.replace({ name: 'login' })
+}
 </script>
 
 <template>
   <div class="app-layout">
-    <AppNav
-      :user-name="auth.currentUser.name"
-      :role="auth.currentUser.role"
-      @logout="() => {}"
-      @switch-role="(role) => auth.switchRole(role)"
-    />
+    <AppNav v-if="auth.currentUser" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
 
     <!-- Desktop Topbar (Hidden on mobile < 992px) -->
-    <header class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
+    <header v-if="auth.currentUser" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
       <div class="global-search">
         <input
           type="text"
@@ -27,20 +33,13 @@ const auth = useAuthStore()
       </div>
       <div class="d-flex align-items-center gap-3">
         <div class="d-flex align-items-center gap-2">
-          <span class="avatar">{{ auth.currentUser.name.charAt(0) }}</span>
+          <span v-if="auth.currentUser" class="avatar">{{ auth.currentUser.name.charAt(0) }}</span>
           <div class="lh-1">
-            <strong class="d-block" style="font-size: 13px">{{ auth.currentUser.name }}</strong>
-            <small class="text-muted" style="font-size: 11px">Account</small>
+            <strong v-if="auth.currentUser" class="d-block" style="font-size: 13px">{{ auth.currentUser.name }}</strong>
+            <small class="text-muted" style="font-size: 11px">{{ auth.currentUser.business.name }}</small>
           </div>
         </div>
-        <select
-          class="form-select form-select-sm w-auto"
-          :value="auth.currentUser.role"
-          @change="auth.switchRole(($event.target as HTMLSelectElement).value as 'OWNER' | 'CASHIER')"
-        >
-          <option value="OWNER">Owner</option>
-          <option value="CASHIER">Cashier</option>
-        </select>
+        <span v-if="auth.currentUser" class="badge text-bg-primary">{{ auth.currentUser.role }}</span>
       </div>
     </header>
 

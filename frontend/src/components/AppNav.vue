@@ -3,8 +3,8 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { Role } from '@/types'
 
-defineProps<{ userName: string; role: Role }>()
-const emit = defineEmits<{ logout: []; 'switch-role': [role: Role] }>()
+defineProps<{ userName: string; role: Role; businessName?: string }>()
+const emit = defineEmits<{ logout: [] }>()
 
 const route = useRoute()
 const isMenuOpen = ref(false)
@@ -30,7 +30,7 @@ watch(() => route.path, () => {
       <span class="brand-mark">◇</span>
       <div>
         <strong class="d-block text-white" style="font-size: 15px; line-height: 1.1">SmartStock</strong>
-        <small class="d-block" style="color: #bdcbe2; font-size: 9px">Inventory &amp; Sales</small>
+        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 9px; max-width: 130px">{{ businessName ?? 'Inventory &amp; Sales' }}</small>
       </div>
     </div>
 
@@ -101,19 +101,6 @@ watch(() => route.path, () => {
 
       <hr class="sidebar-divider my-3" />
 
-      <!-- User Role Switching inside mobile menu -->
-      <div class="d-flex justify-content-between align-items-center px-2 py-2 mb-2 rounded" style="background: rgba(255,255,255,0.05)">
-        <span class="small" style="color: #bdcbe2">Role Switch:</span>
-        <select
-          class="form-select form-select-sm w-auto bg-dark text-white border-secondary"
-          :value="role"
-          @change="emit('switch-role', ($event.target as HTMLSelectElement).value as Role)"
-        >
-          <option value="OWNER">Owner</option>
-          <option value="CASHIER">Cashier</option>
-        </select>
-      </div>
-
       <div class="d-flex flex-column gap-1">
         <button
           type="button"
@@ -140,7 +127,7 @@ watch(() => route.path, () => {
       <span class="brand-mark">◇</span>
       <div>
         <strong class="d-block text-white" style="font-size: 17px">SmartStock</strong>
-        <small class="d-block" style="color: #bdcbe2; font-size: 10px">Inventory &amp; Sales</small>
+        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 10px; max-width: 130px">{{ businessName ?? 'Inventory &amp; Sales' }}</small>
       </div>
     </div>
 

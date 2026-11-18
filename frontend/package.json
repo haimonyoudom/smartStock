@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
-     "api": "json-server --watch db.json --port 3000",
+    "api": "npm --prefix ../api run start:dev",
     "preview": "vite preview",
     "test:unit": "vitest",
     "build-only": "vite build",

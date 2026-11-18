@@ -1,20 +1,36 @@
-const BASE_URL = 'http://localhost:3000'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  details: unknown
+  constructor(status: number, message: string, details?: unknown) {
     super(message)
     this.status = status
+    this.details = details
   }
 }
 
 export async function http<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(BASE_URL + path, {
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
     ...options,
   })
+
+  const contentType = res.headers.get('content-type') ?? ''
+  const body = contentType.includes('application/json') ? await res.json() : undefined
   if (!res.ok) {
-    throw new ApiError(res.status, `Request failed (${res.status})`)
+    const message = typeof body?.message === 'string'
+      ? body.message
+      : res.status === 401
+        ? 'Please sign in to continue.'
+        : res.status === 403
+          ? 'You do not have permission to perform this action.'
+          : `Request failed (${res.status})`
+    throw new ApiError(res.status, message, body)
   }
-  return res.json() as Promise<T>
+  return body as T
 }

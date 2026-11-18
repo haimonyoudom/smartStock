@@ -57,7 +57,11 @@ async function loadSales() {
       items.push(item)
       itemsBySale.set(item.saleId, items)
     })
-    sales.value = saleRecords.map((sale) => ({ ...sale, items: itemsBySale.get(sale.id) ?? [] }))
+    sales.value = saleRecords.map((sale) => ({
+      ...sale,
+      createdBy: sale.createdById,
+      items: sale.items.length > 0 ? sale.items : (itemsBySale.get(sale.id) ?? []),
+    }))
     products.value = productRecords
     status.value = 'success'
   } catch (e) {
