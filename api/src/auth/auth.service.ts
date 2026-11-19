@@ -2,6 +2,7 @@ import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/co
 import { PrismaService } from '../database/prisma.service.js';
 import { randomUUID } from 'node:crypto';
 import { compare, hash } from 'bcryptjs';
+import { Prisma } from '@prisma/client';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 
@@ -15,17 +16,24 @@ export class AuthService {
     const email = dto.email.toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) throw new ConflictException('Email is already registered');
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        name: dto.name,
-        passwordHash: await hash(dto.password, 12),
-        role: 'OWNER',
-        business: { create: { name: dto.businessName, businessType: dto.businessType } },
-      },
-      include: { business: true },
-    });
-    return this.createSession(user);
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          email,
+          name: dto.name,
+          passwordHash: await hash(dto.password, 12),
+          role: 'OWNER',
+          business: { create: { name: dto.businessName, businessType: dto.businessType } },
+        },
+        include: { business: true },
+      });
+      return this.createSession(user);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException('Email is already registered');
+      }
+      throw error;
+    }
   }
 
   async login({ email, password }: LoginDto) {

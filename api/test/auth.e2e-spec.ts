@@ -14,7 +14,11 @@ describe('Authentication and tenant isolation', () => {
     await app.init();
     prisma = app.get(PrismaService);
     await prisma.session.deleteMany();
+    await prisma.stockMovement.deleteMany();
+    await prisma.saleItem.deleteMany();
+    await prisma.sale.deleteMany();
     await prisma.user.deleteMany();
+    await prisma.product.deleteMany();
     await prisma.business.deleteMany();
   });
   afterAll(() => app.close());

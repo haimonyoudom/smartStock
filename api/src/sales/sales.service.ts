@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service.js';
-import type { Product } from '@prisma/client';
+import { Prisma, type Product } from '@prisma/client';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 
 @Injectable()
@@ -20,7 +20,7 @@ export class SalesService {
   async create(dto: CreateSaleDto, businessId: string, userId: string) {
     const requested = new Map<string, number>();
     for (const item of dto.items) requested.set(item.productId, (requested.get(item.productId) ?? 0) + item.quantity);
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const products: { product: Product; quantity: number }[] = [];
       for (const [productId, quantity] of requested) {
         const product = await tx.product.findFirst({ where: { id: productId, businessId } });
@@ -44,7 +44,11 @@ export class SalesService {
         include: { items: true },
       });
       for (const entry of products) {
-        await tx.product.update({ where: { id: entry.product.id }, data: { stockQuantity: { decrement: entry.quantity } } });
+        const updated = await tx.product.updateMany({
+          where: { id: entry.product.id, businessId, active: true, stockQuantity: { gte: entry.quantity } },
+          data: { stockQuantity: { decrement: entry.quantity } },
+        });
+        if (updated.count !== 1) throw new ConflictException(`Insufficient stock for product ${entry.product.id}`);
         await tx.stockMovement.create({ data: { businessId, productId: entry.product.id, userId, movementType: 'SALE', quantityChange: -entry.quantity, reason: 'SALE' } });
       }
       return sale;

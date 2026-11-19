@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { hash } from 'bcryptjs';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreateCashierDto } from './dto/create-cashier.dto.js';
@@ -27,8 +28,11 @@ export class UsersService {
         },
         select: { id: true, name: true, email: true, role: true, active: true },
       });
-    } catch {
-      throw new ConflictException('Email is already registered');
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException('Email is already registered');
+      }
+      throw error;
     }
   }
 
