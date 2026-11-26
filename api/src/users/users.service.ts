@@ -37,13 +37,24 @@ export class UsersService {
   }
 
   async setActive(id: string, active: boolean, businessId: string) {
-    const user = await this.prisma.user.findFirst({ where: { id, businessId } });
+    const user = await this.prisma.user.findFirst({
+      where: { id, businessId },
+      select: { id: true, role: true },
+    });
     if (!user) throw new NotFoundException(`User ${id} not found`);
     if (user.role === 'OWNER') throw new ConflictException('Owner accounts cannot be deactivated');
-    return this.prisma.user.update({
-      where: { id },
+
+    const updated = await this.prisma.user.updateMany({
+      where: { id, businessId, role: 'CASHIER' },
       data: { active },
+    });
+    if (updated.count !== 1) throw new NotFoundException(`User ${id} not found`);
+
+    const updatedUser = await this.prisma.user.findFirst({
+      where: { id, businessId },
       select: { id: true, name: true, email: true, role: true, active: true },
     });
+    if (!updatedUser) throw new NotFoundException(`User ${id} not found`);
+    return updatedUser;
   }
 }

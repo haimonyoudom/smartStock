@@ -10,12 +10,11 @@ erDiagram
     BUSINESS ||--o{ SESSION : owns
     BUSINESS ||--o{ PRODUCT : owns
     BUSINESS ||--o{ SALE : records
-    BUSINESS ||--o{ SALE_ITEM : scopes
     BUSINESS ||--o{ STOCK_MOVEMENT : records
     USER ||--o{ SESSION : has
     USER ||--o{ SALE : creates
     USER ||--o{ STOCK_MOVEMENT : performs
-    SALE ||--|{ SALE_ITEM : contains
+    SALE ||--o{ SALE_ITEM : contains
     PRODUCT ||--o{ SALE_ITEM : sold_as
     PRODUCT ||--o{ STOCK_MOVEMENT : changes
 
@@ -85,8 +84,11 @@ erDiagram
     }
 ```
 
-`BUSINESS` has many users, products, sessions, sales, sale items, and stock
-movements. A `SALE` contains many `SALE_ITEM` rows, and each product can occur
-in many sale items, which is the sale/product many-to-many relationship
-resolved by `SALE_ITEM`. Products also have many stock movements, while users
-record sales and perform stock adjustments or sale movements.
+`BUSINESS` has many users, products, sessions, sales, and stock movements.
+`SALE_ITEM.businessId` is not a direct foreign key to `BUSINESS`; it
+participates in composite foreign keys to `SALE` and `PRODUCT`, ensuring each
+sale item refers to a sale and product in the same business. A sale can have
+zero or many sale items at the database level (the API requires at least one
+when creating a sale). The `SALE_ITEM` join model resolves the sale/product
+many-to-many relationship. Products also have many stock movements, while
+users record sales and perform stock adjustments or sale movements.

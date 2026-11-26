@@ -15,10 +15,13 @@ are amounts in USD, and date-time values use ISO 8601 format.
 | `role` | enum | Required; `OWNER` or `CASHIER` |
 | `active` | boolean | Required; defaults to `true` |
 
-Passwords are accepted only by the login request and are never returned in a
-User response.
+Passwords are accepted by registration, login, and owner-only cashier
+creation requests. Passwords and password hashes are never returned.
 
 ### Product
+
+`GET /products` includes inactive archived products. The low-stock endpoint
+only returns active products.
 
 | Field | Type | Rules |
 | :--- | :--- | :--- |
@@ -32,15 +35,17 @@ User response.
 
 ### Sale
 
-Sales are stored separately from their sale items. A sale response contains
-the fields below; use `/saleItems?saleId=:saleId` to retrieve its items.
+Sales are stored separately from their sale items. Sale responses include the
+sale's `items`. Completed sales are not edited or deleted; they can be voided
+to restore stock while retaining their history.
 
 | Field | Type | Rules |
 | :--- | :--- | :--- |
 | `id` | string | Required in responses; system-generated and unique |
 | `saleDate` | string | Required; ISO 8601 date-time |
 | `totalAmount` | number | Required; calculated server-side, greater than `0`, maximum 2 decimal places |
-| `createdBy` | string | Required; must reference an existing User |
+| `createdById` | string | Required; must reference the User who created the sale |
+| `status` | string | `COMPLETED` or `VOIDED` |
 
 ### SaleItem
 
@@ -74,6 +79,17 @@ the fields below; use `/saleItems?saleId=:saleId` to retrieve its items.
 | `email` | string | Required; valid email |
 | `password` | string | Required; 8–100 characters |
 
+### RegisterDto
+
+Contains `businessName`, `businessType`, `name`, `email`, and `password`.
+Strings have the same limits as their corresponding fields in the User
+resource; email must be valid and password must contain 8–100 characters.
+
+### CreateCashierDto
+
+Contains `name` (2–100 characters), `email` (valid email), and `password`
+(8–100 characters). Only an OWNER can create a cashier in their business.
+
 ### CreateProductDto
 
 Contains `name`, `sku`, `sellingPrice`, `stockQuantity`, `lowStockThreshold`,
@@ -104,38 +120,71 @@ The resulting product stock cannot be negative.
 The server obtains prices from the products, calculates sale items and the
 total, deducts stock, and creates the related stock movements.
 
+### Void sale
+
+`PATCH /sales/:id/void` has no request body. It changes a completed sale to
+`VOIDED`, restores its quantities to the products in the same business, and
+records compensating stock movements. Voiding an already voided sale returns
+`409 Conflict`; completed sale history and sale items remain available.
+
 ## 3. Endpoint summary
 
 | Method | Path | Request body | Success response | Error statuses | Authentication |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| POST | `/auth/login` | `LoginDto` | `200 OK` — `{ accessToken, user }` | `400 Bad Request`; `401 Unauthorized` | Public |
+| POST | `/auth/register` | `RegisterDto` | `201 Created` — `{ user }` | `400 Bad Request`; `409 Conflict` | Public |
+| POST | `/auth/login` | `LoginDto` | `200 OK` — `{ user }` and session cookie | `400 Bad Request`; `401 Unauthorized` | Public |
+| GET | `/auth/me` | None | `200 OK` — current user | `401 Unauthorized` | Authenticated |
+| POST | `/auth/logout` | None | `204 No Content`; clears session cookie | — | Session cookie optional |
 | GET | `/users` | None | `200 OK` — `User[]` | `401 Unauthorized`; `403 Forbidden` | OWNER |
 | GET | `/users/:id` | None | `200 OK` — `User` | `401 Unauthorized`; `404 Not Found` | OWNER |
+| POST | `/users` | `CreateCashierDto` | `201 Created` — `User` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `409 Conflict` | OWNER |
+| PATCH | `/users/:id` | `{ active: boolean }` | `200 OK` — `User` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `404 Not Found`; `409 Conflict` | OWNER |
 | GET | `/products` | None | `200 OK` — `Product[]` | `401 Unauthorized` | OWNER or CASHIER |
 | GET | `/products/low-stock` | None | `200 OK` — `Product[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/products/:id` | None | `200 OK` — `Product` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
+| GET | `/products/:id` | None | `200 OK` — `Product` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
 | POST | `/products` | `CreateProductDto` | `201 Created` — `Product` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `409 Conflict` | OWNER |
 | PATCH | `/products/:id` | `UpdateProductDto` | `200 OK` — `Product` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `404 Not Found`; `409 Conflict` | OWNER |
-| DELETE | `/products/:id` | None | `204 No Content` | `401 Unauthorized`; `403 Forbidden`; `404 Not Found` | OWNER |
-| POST | `/products/:id/adjust-stock` | `AdjustStockDto` | `200 OK` — `Product` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `404 Not Found`; `422 Unprocessable Entity` | OWNER or CASHIER |
+| DELETE | `/products/:id` | None | `204 No Content`; archives by setting `active` to `false` | `401 Unauthorized`; `403 Forbidden`; `404 Not Found` | OWNER |
+| POST | `/products/:id/adjust-stock` | `AdjustStockDto` | `201 Created` — `Product` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found`; `422 Unprocessable Entity` | OWNER or CASHIER |
 | GET | `/sales` | None | `200 OK` — `Sale[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/sales/:id` | None | `200 OK` — `Sale` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
-| POST | `/sales` | `CreateSaleDto` | `201 Created` — `Sale` | `400 Bad Request`; `401 Unauthorized`; `409 Conflict` | OWNER or CASHIER |
+| GET | `/sales/:id` | None | `200 OK` — `Sale` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
+| POST | `/sales` | `CreateSaleDto` | `201 Created` — `Sale` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found`; `409 Conflict` | OWNER or CASHIER |
+| PATCH | `/sales/:id/void` | None | `200 OK` — voided `Sale` | `401 Unauthorized`; `404 Not Found`; `409 Conflict` | OWNER or CASHIER |
 | GET | `/saleItems` | None | `200 OK` — `SaleItem[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/saleItems?saleId=:saleId` | None | `200 OK` — `SaleItem[]` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
+| GET | `/saleItems?saleId=:saleId` | None | `200 OK` — `SaleItem[]` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
 | GET | `/stockMovements` | None | `200 OK` — `StockMovement[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/stockMovements?productId=:productId` | None | `200 OK` — `StockMovement[]` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
+| GET | `/stockMovements?productId=:productId` | None | `200 OK` — `StockMovement[]` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
 
 Collection endpoints return an empty array when there are no matching
-records. The `saleItems` collection is normalized rather than nested inside
-the Sale resource.
+records. The `saleItems` route is available for querying sale items, although
+sales responses also include their items.
 
 ## 4. Authentication and roles
 
+Authentication uses an opaque database-backed session ID in the
+`smart-stock-session` cookie; the API does not return an access token.
+Registration and login return an object with a `user` property containing
+`id`, `businessId`, `name`, `email`, `role`, `active`, and `business`.
+`business` contains its `id`, `name`, and `businessType`.
+Authenticated requests send that cookie automatically when using a browser
+cookie jar, or include it as a `Cookie` header in other clients. The cookie is
+configured with `HttpOnly`, `SameSite=Lax`, `Path=/`, a seven-day `Max-Age`,
+and `Secure` only when `COOKIE_SECURE=true`.
+
+All tenant-owned records are scoped to the `businessId` from the authenticated
+session. A client cannot select another business by supplying a
+`businessId`. Inaccessible single records return `404 Not Found`.
+
+Errors use NestJS's default JSON exception format with `statusCode`,
+`message`, and `error`. Validation failures return an array in `message`;
+unexpected internal errors return a generic server error response.
+
 | Route group | Login required | Allowed roles |
 | :--- | :--- | :--- |
-| `/auth/login` | No | Public |
-| `GET /users*` | Yes | `OWNER` |
+| `/auth/register`, `/auth/login` | No | Public |
+| `/auth/me` | Yes | Any authenticated user |
+| `/auth/logout` | No | Public; an existing session is revoked |
+| `/users*` | Yes | `OWNER` |
 | Product reads | Yes | `OWNER`, `CASHIER` |
 | Product create, update, delete | Yes | `OWNER` |
 | Stock adjustment | Yes | `OWNER`, `CASHIER` |

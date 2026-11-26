@@ -8,6 +8,7 @@ describe('UsersService', () => {
   const prisma = {
     user: {
       findFirst: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 
@@ -35,5 +36,32 @@ describe('UsersService', () => {
     prisma.user.findFirst.mockResolvedValue(null);
 
     await expect(service.findOne('user-b', 'business-a')).rejects.toThrow(NotFoundException);
+  });
+
+  it('updates cashier status using both user and business identifiers', async () => {
+    const updatedUser = {
+      id: 'cashier-a',
+      name: 'Cashier A',
+      email: 'cashier-a@test.local',
+      role: 'CASHIER',
+      active: false,
+    };
+    prisma.user.findFirst
+      .mockResolvedValueOnce({ id: 'cashier-a', role: 'CASHIER' })
+      .mockResolvedValueOnce(updatedUser);
+    prisma.user.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.setActive('cashier-a', false, 'business-a')).resolves.toEqual(updatedUser);
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'cashier-a', businessId: 'business-a', role: 'CASHIER' },
+      data: { active: false },
+    });
+  });
+
+  it('does not update a user outside the authenticated business', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+
+    await expect(service.setActive('cashier-b', false, 'business-a')).rejects.toThrow(NotFoundException);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 });
