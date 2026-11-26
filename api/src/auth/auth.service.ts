@@ -14,18 +14,21 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase();
-    const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) throw new ConflictException('Email is already registered');
     try {
-      const user = await this.prisma.user.create({
-        data: {
-          email,
-          name: dto.name,
-          passwordHash: await hash(dto.password, 12),
-          role: 'OWNER',
-          business: { create: { name: dto.businessName, businessType: dto.businessType } },
-        },
-        include: { business: true },
+      const user = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        const existing = await tx.user.findUnique({ where: { email } });
+        if (existing) throw new ConflictException('Email is already registered');
+
+        return tx.user.create({
+          data: {
+            email,
+            name: dto.name,
+            passwordHash: await hash(dto.password, 12),
+            role: 'OWNER',
+            business: { create: { name: dto.businessName, businessType: dto.businessType } },
+          },
+          include: { business: true },
+        });
       });
       return this.createSession(user);
     } catch (error) {

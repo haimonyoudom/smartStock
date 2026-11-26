@@ -13,13 +13,15 @@ describe('Authentication and tenant isolation', () => {
     app.enableCors({ origin: true, credentials: true });
     await app.init();
     prisma = app.get(PrismaService);
-    await prisma.session.deleteMany();
-    await prisma.stockMovement.deleteMany();
-    await prisma.saleItem.deleteMany();
-    await prisma.sale.deleteMany();
-    await prisma.user.deleteMany();
-    await prisma.product.deleteMany();
-    await prisma.business.deleteMany();
+    await prisma.$transaction([
+      prisma.session.deleteMany(),
+      prisma.stockMovement.deleteMany(),
+      prisma.saleItem.deleteMany(),
+      prisma.sale.deleteMany(),
+      prisma.user.deleteMany(),
+      prisma.product.deleteMany(),
+      prisma.business.deleteMany(),
+    ]);
   });
   afterAll(() => app.close());
 
