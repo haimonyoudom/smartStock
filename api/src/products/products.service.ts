@@ -43,7 +43,9 @@ export class ProductsService {
     await this.findOne(id, businessId);
     if (!Object.keys(dto).length) throw new BadRequestException('At least one field is required');
     try {
-      return await this.prisma.product.update({ where: { id }, data: dto });
+      const updated = await this.prisma.product.updateMany({ where: { id, businessId }, data: dto });
+      if (updated.count !== 1) throw new NotFoundException(`Product ${id} not found`);
+      return this.findOne(id, businessId);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && 'code' in error && error.code === 'P2002') {
         throw new ConflictException('SKU is already in use');
@@ -51,7 +53,13 @@ export class ProductsService {
       throw error;
     }
   }
-  async remove(id: string, businessId: string) { await this.findOne(id, businessId); await this.prisma.product.delete({ where: { id } }); }
+  async remove(id: string, businessId: string) {
+    const archived = await this.prisma.product.updateMany({
+      where: { id, businessId },
+      data: { active: false },
+    });
+    if (archived.count !== 1) throw new NotFoundException(`Product ${id} not found`);
+  }
   async adjustStock(id: string, dto: AdjustStockDto, businessId: string, userId: string) {
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const product = await tx.product.findFirst({ where: { id, businessId } });

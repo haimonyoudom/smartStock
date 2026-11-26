@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
@@ -22,6 +22,11 @@ export class SalesController {
   @Post('sales')
   create(@Body() dto: CreateSaleDto, @Req() req: Request & { user: { businessId: string; id: string } }) {
     return this.salesService.create(dto, req.user.businessId, req.user.id);
+  }
+
+  @Patch('sales/:id/void')
+  void(@Param('id') id: string, @Req() req: Request & { user: { businessId: string; id: string } }) {
+    return this.salesService.void(id, req.user.businessId, req.user.id);
   }
 
   @Get('saleItems')

@@ -31,7 +31,7 @@ export class SalesService {
       const items = dto.items.map((item) => {
         const product = products.find((entry) => entry.product.id === item.productId)!.product;
         const subtotal = this.round(product.sellingPrice * item.quantity);
-        return { businessId, productId: product.id, quantity: item.quantity, unitPrice: product.sellingPrice, subtotal };
+        return { productId: product.id, quantity: item.quantity, unitPrice: product.sellingPrice, subtotal };
       });
       const sale = await tx.sale.create({
         data: {
@@ -54,5 +54,54 @@ export class SalesService {
       return sale;
     });
   }
+
+  async void(id: string, businessId: string, userId: string) {
+    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const sale = await tx.sale.findFirst({
+        where: { id, businessId },
+        include: { items: true },
+      });
+      if (!sale) throw new NotFoundException(`Sale ${id} not found`);
+      if (sale.status !== 'COMPLETED') throw new ConflictException('Sale is not completed');
+
+      const voided = await tx.sale.updateMany({
+        where: { id, businessId, status: 'COMPLETED' },
+        data: { status: 'VOIDED' },
+      });
+      if (voided.count !== 1) throw new ConflictException('Sale is not completed');
+
+      const quantities = new Map<string, number>();
+      for (const item of sale.items) {
+        quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+      }
+
+      for (const [productId, quantity] of quantities) {
+        const restored = await tx.product.updateMany({
+          where: { id: productId, businessId },
+          data: { stockQuantity: { increment: quantity } },
+        });
+        if (restored.count !== 1) {
+          throw new ConflictException(`Unable to restore stock for product ${productId}`);
+        }
+
+        await tx.stockMovement.create({
+          data: {
+            businessId,
+            productId,
+            userId,
+            movementType: 'ADJUSTMENT',
+            quantityChange: quantity,
+            reason: `Voided sale ${sale.id}`,
+          },
+        });
+      }
+
+      return tx.sale.findFirstOrThrow({
+        where: { id, businessId },
+        include: { items: true },
+      });
+    });
+  }
+
   private round(value: number) { return Math.round((value + Number.EPSILON) * 100) / 100; }
 }
