@@ -35,6 +35,7 @@ const saving = ref(false)
 const serverError = ref<string | null>(null)
 
 const adjustingProduct = ref<Product | null>(null)
+const savingStock = ref(false)
 
 const takenSkus = computed(() => products.value.map((p) => p.sku.toUpperCase()))
 
@@ -72,12 +73,17 @@ function onAdjust(product: Product) {
 
 async function onSaveAdjust(payload: { change: number; reason: string }) {
   if (!adjustingProduct.value) return
-  const result = await productsStore.adjustStock(adjustingProduct.value.id, payload.change, payload.reason)
-  if (result.ok) {
-    adjustingProduct.value = null
-    message.value = ''
-  } else {
-    message.value = result.error
+  savingStock.value = true
+  try {
+    const result = await productsStore.adjustStock(adjustingProduct.value.id, payload.change, payload.reason)
+    if (result.ok) {
+      adjustingProduct.value = null
+      message.value = result.warning ?? 'Stock adjustment saved.'
+    } else {
+      message.value = result.error
+    }
+  } finally {
+    savingStock.value = false
   }
 }
 
@@ -142,8 +148,10 @@ function onHistory(product: Product) {
     <StockAdjustModal
       v-if="adjustingProduct"
       :product="adjustingProduct"
+      :pending="savingStock"
+      :server-error="message && !message.includes('saved') ? message : null"
       @save="onSaveAdjust"
-      @cancel="adjustingProduct = null"
+      @cancel="adjustingProduct = null; message = ''"
     />
 
     <!-- Products table card -->

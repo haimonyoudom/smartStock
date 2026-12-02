@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { hash } from 'bcryptjs';
+import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreateCashierDto } from './dto/create-cashier.dto.js';
 
@@ -23,7 +23,7 @@ export class UsersService {
           businessId,
           name: dto.name,
           email: dto.email.toLowerCase(),
-          passwordHash: await hash(dto.password, 12),
+          passwordHash: await argon2.hash(dto.password),
           role: 'CASHIER',
         },
         select: { id: true, name: true, email: true, role: true, active: true },

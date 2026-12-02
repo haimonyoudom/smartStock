@@ -94,7 +94,7 @@ async function onComplete() {
   if (result.ok) {
     cart.value = []
     errorMessage.value = null
-    successMessage.value = `Sale #${result.sale.id} saved. Total $${result.sale.totalAmount.toFixed(2)}.`
+    successMessage.value = `Sale #${result.sale.saleNumber} saved. Total $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
   } else {
     successMessage.value = null
     errorMessage.value = result.error

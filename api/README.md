@@ -10,7 +10,7 @@ scoped to the authenticated user's `businessId`.
 - NestJS 12 and TypeScript
 - Prisma ORM 7.10.1
 - PostgreSQL 17 with the Prisma PostgreSQL adapter
-- Cookie-based session authentication with bcrypt password hashes
+- Argon2id password hashes and signed JWT authentication in an HttpOnly cookie
 - Vitest and Supertest
 
 ## Prerequisites
@@ -23,7 +23,7 @@ scoped to the authenticated user's `businessId`.
 ```bash
 cd api
 npm install
-copy .env.example .env
+cp .env.example .env
 ```
 
 ## Environment configuration
@@ -35,10 +35,12 @@ DATABASE_URL="postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock"
 PORT=3000
 FRONTEND_ORIGIN="http://localhost:5173"
 COOKIE_SECURE=false
+JWT_SECRET="replace-with-a-random-secret-at-least-32-characters-long"
 ```
 
 Do not commit production credentials or a production database URL. Set
-`COOKIE_SECURE=true` when serving the API over HTTPS.
+`COOKIE_SECURE=true` when serving the API over HTTPS. Set `JWT_SECRET` to a
+cryptographically random value of at least 32 characters and keep it private.
 
 ## Database and Prisma setup
 
@@ -100,15 +102,29 @@ request/response rules are documented in
 
 ## Testing
 
+Unit tests do not require a database. E2E tests require the isolated
+`smartstock_test` PostgreSQL database and `TEST_DATABASE_URL`; they refuse to
+fall back to the development database. Follow
+[`docs/backend-testing.md`](../docs/backend-testing.md) before running them.
+
 ```bash
 npm run test
 npm run test:e2e
+npm run build
 npm run lint
 ```
 
+The Prisma schema is documented in
+[`docs/erd.md`](../docs/erd.md), and endpoint request/response behavior is
+documented in [`docs/api-contract.md`](../docs/api-contract.md). The manual
+Postman walkthrough is in
+[`docs/postman-testing.md`](../docs/postman-testing.md).
+
 ## Authentication
 
-`POST /auth/register` and `POST /auth/login` set an HTTP-only
-`smart-stock-session` cookie. Send that cookie with subsequent requests.
-Registration creates the owner and business atomically. Passwords are never
-returned by the API.
+`POST /auth/register` and `POST /auth/login` issue a signed, seven-day JWT in
+the HTTP-only `smart-stock-session` cookie. The JWT references a database
+session so logout and account deactivation invalidate it immediately. Send the
+cookie with subsequent requests. Registration creates the owner and business
+atomically. New passwords use Argon2id; legacy bcrypt hashes are upgraded to
+Argon2id after a successful login. Passwords are never returned by the API.

@@ -30,9 +30,12 @@ export interface Product {
 
 export interface Sale {
   id: string
+  saleNumber: string
+  businessId: string
   saleDate: string // ISO date-time
   totalAmount: number // USD
-  createdBy: string // User id
+  createdById: string // User id
+  status: 'COMPLETED' | 'VOIDED'
   items: SaleItem[]
 }
 
@@ -53,7 +56,7 @@ export interface StockMovement {
   userId: string
   movementType: MovementType
   quantityChange: number // negative for a sale
-  reason: string
+  reason: string | null
   createdAt: string // ISO date-time
 }
 

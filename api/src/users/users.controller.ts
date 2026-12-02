@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { AuthGuard } from '../auth/auth.guard.js';
+import { JwtAuthGuard } from '../auth/auth.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { UserRole } from '@prisma/client';
@@ -9,7 +9,7 @@ import { CreateCashierDto } from './dto/create-cashier.dto.js';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
 
 @Controller('users')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.OWNER)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}

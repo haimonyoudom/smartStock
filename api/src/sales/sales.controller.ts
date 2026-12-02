@@ -1,11 +1,11 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { AuthGuard } from '../auth/auth.guard.js';
+import { JwtAuthGuard } from '../auth/auth.guard.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { SalesService } from './sales.service.js';
 
 @Controller()
-@UseGuards(AuthGuard)
+@UseGuards(JwtAuthGuard)
 export class SalesController {
   constructor(private readonly salesService: SalesService) {}
 

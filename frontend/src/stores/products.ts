@@ -1,18 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { stockMovements as sampleMovements } from '@/data'
 import { productsApi } from '@/api/products'
-import { useAuthStore } from './auth'
+import { stockMovementsApi } from '@/api/stockMovements'
 import type { Product, StockMovement } from '@/types'
 
-export type AdjustResult = { ok: true } | { ok: false; error: string }
+export type AdjustResult = { ok: true; warning?: string } | { ok: false; error: string }
 
 export const useProductsStore = defineStore('products', () => {
   const products = ref<Product[]>([])
-  const stockMovements = ref<StockMovement[]>([...sampleMovements])
+  const stockMovements = ref<StockMovement[]>([])
   const status = ref<'idle' | 'loading' | 'success' | 'error'>('idle')
   const error = ref<string | null>(null)
-  const auth = useAuthStore()
 
   const byId = computed(() => (id: string) => products.value.find((p) => p.id === id))
 
@@ -24,7 +22,12 @@ export const useProductsStore = defineStore('products', () => {
     status.value = 'loading'
     error.value = null
     try {
-      products.value = await productsApi.list()
+      const [productList, movementList] = await Promise.all([
+        productsApi.list(),
+        stockMovementsApi.list(),
+      ])
+      products.value = productList
+      stockMovements.value = movementList
       status.value = 'success'
     } catch (e) {
       error.value = e instanceof Error ? e.message : 'Something went wrong'
@@ -47,9 +50,9 @@ export const useProductsStore = defineStore('products', () => {
       return { ok: false, error: `Stock cannot go below 0 (${product.name} has ${product.stockQuantity}).` }
     }
 
-    const stockQuantity = product.stockQuantity + change
     try {
-      await productsApi.update(productId, { stockQuantity })
+      const updatedProduct = await productsApi.adjustStock(productId, change, reason.trim())
+      replace(updatedProduct)
     } catch (e) {
       return {
         ok: false,
@@ -57,17 +60,17 @@ export const useProductsStore = defineStore('products', () => {
       }
     }
 
-    product.stockQuantity = stockQuantity
-    stockMovements.value.unshift({
-      id: `m-adj-${Date.now()}`,
-      productId,
-      userId: auth.currentUser?.id ?? '',
-      movementType: 'ADJUSTMENT',
-      quantityChange: change,
-      reason: reason.trim(),
-      createdAt: new Date().toISOString(),
-    })
-    return { ok: true }
+    try {
+      stockMovements.value = await stockMovementsApi.list()
+      return { ok: true }
+    } catch (e) {
+      return {
+        ok: true,
+        warning: e instanceof Error
+          ? `Stock was updated, but movement history could not be refreshed: ${e.message}`
+          : 'Stock was updated, but movement history could not be refreshed.',
+      }
+    }
   }
   async function load() {
   if (status.value === 'idle' || status.value === 'error') await fetchAll()

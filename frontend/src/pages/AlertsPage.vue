@@ -12,6 +12,7 @@ const { status: productsStatus, error: productsError } = storeToRefs(productsSto
 
 const adjustingProductId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
+const savingStock = ref(false)
 
 onMounted(() => productsStore.fetchAll())
 
@@ -31,12 +32,17 @@ function onAdjust(product: Product) {
 
 async function onSave(payload: { change: number; reason: string }) {
   if (!adjustingProductId.value) return
-  const result = await productsStore.adjustStock(adjustingProductId.value, payload.change, payload.reason)
-  if (result.ok) {
-    adjustingProductId.value = null
-    errorMessage.value = null
-  } else {
-    errorMessage.value = result.error
+  savingStock.value = true
+  try {
+    const result = await productsStore.adjustStock(adjustingProductId.value, payload.change, payload.reason)
+    if (result.ok) {
+      adjustingProductId.value = null
+      errorMessage.value = result.warning ?? 'Stock adjustment saved.'
+    } else {
+      errorMessage.value = result.error
+    }
+  } finally {
+    savingStock.value = false
   }
 }
 
@@ -82,7 +88,14 @@ function onCancel() {
     </div>
 
     <ErrorBanner :message="errorMessage" />
-    <StockAdjustModal v-if="adjustingProduct" :product="adjustingProduct" @save="onSave" @cancel="onCancel" />
+    <StockAdjustModal
+      v-if="adjustingProduct"
+      :product="adjustingProduct"
+      :pending="savingStock"
+      :server-error="errorMessage?.includes('Could not save') ? errorMessage : null"
+      @save="onSave"
+      @cancel="onCancel"
+    />
   </section>
 </template>
 

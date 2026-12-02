@@ -2,7 +2,6 @@
 import { computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProductsStore } from '@/stores/products'
-import { users } from '@/data'
 
 const props = defineProps<{ id: string }>()
 const store = useProductsStore()
@@ -21,10 +20,6 @@ const movements = computed(() =>
     .filter((m) => m.productId === props.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
 )
-
-function userName(id: string) {
-  return users.find((u) => u.id === id)?.name ?? 'Unknown'
-}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString('en-GB', {
@@ -144,7 +139,9 @@ function formatType(type: string) {
                   </span>
                 </td>
                 <td style="font-size: 12px">{{ m.reason }}</td>
-                <td class="text-muted d-none d-sm-table-cell" style="font-size: 12px">{{ userName(m.userId) }}</td>
+                <td class="text-muted d-none d-sm-table-cell text-truncate" style="font-size: 12px; max-width: 120px" :title="m.userId">
+                  {{ m.userId }}
+                </td>
               </tr>
             </tbody>
           </table>

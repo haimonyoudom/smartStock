@@ -1,10 +1,10 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { AuthGuard } from '../auth/auth.guard.js';
+import { JwtAuthGuard } from '../auth/auth.guard.js';
 import { StockMovementsService } from './stock-movements.service.js';
 
 @Controller('stockMovements')
-@UseGuards(AuthGuard)
+@UseGuards(JwtAuthGuard)
 export class StockMovementsController {
   constructor(private readonly stockMovementsService: StockMovementsService) {}
 

@@ -23,8 +23,13 @@ export async function http<T>(path: string, options: RequestInit = {}): Promise<
   const contentType = res.headers.get('content-type') ?? ''
   const body = contentType.includes('application/json') ? await res.json() : undefined
   if (!res.ok) {
+    if (res.status === 401 && !['/auth/login', '/auth/register', '/auth/me'].includes(path)) {
+      window.dispatchEvent(new Event('smartstock:unauthorized'))
+    }
     const message = typeof body?.message === 'string'
       ? body.message
+      : Array.isArray(body?.message)
+        ? body.message.filter((item: unknown): item is string => typeof item === 'string').join(', ')
       : res.status === 401
         ? 'Please sign in to continue.'
         : res.status === 403

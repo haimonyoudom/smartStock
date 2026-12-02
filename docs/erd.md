@@ -79,7 +79,7 @@ erDiagram
         string userId FK
         string movementType
         int quantityChange
-        string reason
+        string? reason
         datetime createdAt
     }
 ```

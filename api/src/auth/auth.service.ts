@@ -1,16 +1,21 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../database/prisma.service.js';
 import { randomUUID } from 'node:crypto';
-import { compare, hash } from 'bcryptjs';
+import * as argon2 from 'argon2';
+import { compare as compareBcrypt } from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
-
-const SESSION_DAYS = 7;
+import { JWT_TTL_SECONDS } from './auth.constants.js';
+import { isJwtValidationError } from './jwt-errors.js';
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+  ) {}
 
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase();
@@ -23,7 +28,7 @@ export class AuthService {
           data: {
             email,
             name: dto.name,
-            passwordHash: await hash(dto.password, 12),
+            passwordHash: await argon2.hash(dto.password),
             role: 'OWNER',
             business: { create: { name: dto.businessName, businessType: dto.businessType } },
           },
@@ -41,14 +46,30 @@ export class AuthService {
 
   async login({ email, password }: LoginDto) {
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() }, include: { business: true } });
-    if (!user || !user.active || !(await compare(password, user.passwordHash))) {
+    if (!user || !user.active) {
       throw new UnauthorizedException('Invalid credentials');
     }
+
+    const isLegacyBcrypt = /^\$2[aby]\$\d{2}\$/.test(user.passwordHash);
+    const passwordMatches = isLegacyBcrypt
+      ? await compareBcrypt(password, user.passwordHash)
+      : user.passwordHash.startsWith('$argon2')
+        ? await argon2.verify(user.passwordHash, password)
+        : false;
+    if (!passwordMatches) throw new UnauthorizedException('Invalid credentials');
+
+    if (isLegacyBcrypt) {
+      await this.prisma.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash },
+        data: { passwordHash: await argon2.hash(password) },
+      });
+    }
+
     return this.createSession(user);
   }
 
-  async getSessionUser(id: string) {
-    const session = await this.prisma.session.findUnique({ where: { id }, include: { user: { include: { business: true } } } });
+  async getSessionUser(sessionId: string) {
+    const session = await this.prisma.session.findUnique({ where: { id: sessionId }, include: { user: { include: { business: true } } } });
     if (!session || session.expiresAt <= new Date() || !session.user.active) return null;
     return {
       id: session.user.id,
@@ -65,17 +86,27 @@ export class AuthService {
     };
   }
 
-  async logout(id?: string) {
-    if (id) await this.prisma.session.deleteMany({ where: { id } });
+  async logout(token?: string) {
+    if (!token) return;
+    try {
+      const claims = await this.jwtService.verifyAsync<{ sid?: unknown }>(token);
+      if (typeof claims.sid === 'string') {
+        await this.prisma.session.deleteMany({ where: { id: claims.sid } });
+      }
+    } catch (error) {
+      if (!isJwtValidationError(error)) throw error;
+    }
   }
 
   private async createSession(user: { id: string; businessId: string; email: string; role: 'OWNER' | 'CASHIER'; name: string; active: boolean; business: { id: string; name: string; businessType: string } }) {
     const id = randomUUID();
+    const expiresAt = new Date(Date.now() + JWT_TTL_SECONDS * 1000);
     await this.prisma.session.create({
-      data: { id, userId: user.id, businessId: user.businessId, expiresAt: new Date(Date.now() + SESSION_DAYS * 86400000) },
+      data: { id, userId: user.id, businessId: user.businessId, expiresAt },
     });
+    const accessToken = await this.jwtService.signAsync({ sid: id }, { subject: user.id });
     return {
-      sessionId: id,
+      accessToken,
       user: {
         id: user.id,
         businessId: user.businessId,

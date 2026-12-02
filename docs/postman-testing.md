@@ -143,7 +143,7 @@ Expected: `400 Bad Request`
 Expected: `404 Not Found`
 
 ### 4d. Create a cashier
-**POST** `{{base_url}}/users/cashiers`
+**POST** `{{base_url}}/users`
 ```json
 {
   "name": "New Cashier",
@@ -159,7 +159,7 @@ Expected: `404 Not Found`
 | Save `id` as `CASHIER_ID` | ✅ |
 
 ### 4e. Duplicate cashier email → 409
-**POST** `{{base_url}}/users/cashiers`
+**POST** `{{base_url}}/users`
 ```json
 {
   "name": "Dupe",
@@ -170,7 +170,7 @@ Expected: `404 Not Found`
 Expected: `409 Conflict`
 
 ### 4f. Deactivate cashier
-**PATCH** `{{base_url}}/users/{{CASHIER_ID}}/status`
+**PATCH** `{{base_url}}/users/{{CASHIER_ID}}`
 ```json
 { "active": false }
 ```
@@ -284,18 +284,18 @@ Expected: `409 Conflict`
 ```
 Expected: `400 Bad Request`
 
-### 5j. Delete product
+### 5j. Deactivate product (soft delete)
 **DELETE** `{{base_url}}/products/{{NEW_PRODUCT_ID}}`
 
 | Check | Expected |
 |---|---|
-| Status | `204 No Content` |
+| Status | `204 No Content`; product is preserved with `active: false` |
 | Body is empty | ✅ |
 
-### 5k. Delete again → 404
-**DELETE** `{{base_url}}/products/{{NEW_PRODUCT_ID}}`
+### 5k. Confirm archived product remains readable
+**GET** `{{base_url}}/products/{{NEW_PRODUCT_ID}}`
 
-Expected: `404 Not Found`
+Expected: `200 OK` with `active: false`.
 
 ---
 
@@ -312,7 +312,7 @@ Expected: `404 Not Found`
 
 | Check | Expected |
 |---|---|
-| Status | `200 OK` |
+| Status | `201 Created` |
 | Response is the updated `Product` | ✅ |
 | `stockQuantity` increased by 10 | ✅ |
 
@@ -329,7 +329,7 @@ Expected: `404 Not Found`
 
 | Check | Expected |
 |---|---|
-| Status | `200 OK` |
+| Status | `201 Created` |
 | `stockQuantity` decreased by 3 | ✅ |
 
 ### 6c. Stock would go negative → 422
@@ -374,10 +374,10 @@ Expected: `400 Bad Request` *(quantityChange must be non-zero; reason must be �
 | Status | `200 OK` |
 | All items have `productId` = `"seed-product-rice"` | ✅ |
 
-### 7c. Filter — unknown product returns empty array
+### 7c. Filter — unknown product returns 404
 **GET** `{{base_url}}/stockMovements?productId=does-not-exist`
 
-Expected: `200 OK` — `[]`
+Expected: `404 Not Found`
 
 ---
 
@@ -465,9 +465,16 @@ Expected: `400 Bad Request`
 | Matches the sale created in 8a | ✅ |
 
 ### 8i. Sale not found → 404
+
 **GET** `{{base_url}}/sales/does-not-exist`
 
 Expected: `404 Not Found`
+
+### 8j. Void a sale and restore stock
+**PATCH** `{{base_url}}/sales/{{SALE_ID}}/void`
+
+Expected: `200 OK` — `status` is `VOIDED`; stock is restored and a positive
+adjustment movement is recorded. Repeating the request returns `409 Conflict`.
 
 ---
 
@@ -569,7 +576,7 @@ Expected: `401 Unauthorized`
 1.  POST  /auth/login             → owner login ✅
 2.  GET   /auth/me                → check session ✅
 3.  GET   /users                  → list users ✅
-4.  POST  /users/cashiers         → create cashier ✅
+4.  POST  /users                  → create cashier ✅
 5.  GET   /products               → list products ✅
 6.  POST  /products               → create product ✅
 7.  PATCH /products/:id           → update product ✅
@@ -585,7 +592,7 @@ Expected: `401 Unauthorized`
 17. POST  /sales                  → cashier sale ✅
 18. POST  /auth/logout            → logout ✅
 19. GET   /products               → 401 check ✅
-20. DELETE /products/:id          → delete product ✅
+20. DELETE /products/:id          → deactivate product ✅
 ```
 
 ---

@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { RouterView } from 'vue-router'
+import { watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 
 const auth = useAuthStore()
+const route = useRoute()
 
-onMounted(() => {
-  void auth.restoreSession()
+watch(() => auth.sessionExpired, async (expired) => {
+  if (expired && !route.meta.public) {
+    await router.replace({ name: 'login', query: { redirect: route.fullPath } })
+  }
 })
 
 async function logout() {

@@ -35,6 +35,7 @@ async function submit() {
       <div class="card-body p-4 p-md-5">
         <h1 class="h3 mb-2">Sign in to SmartStock</h1>
         <p class="text-muted mb-4">Manage your inventory and sales.</p>
+        <div v-if="auth.notice" class="alert alert-warning" role="alert">{{ auth.notice }}</div>
         <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
         <form @submit.prevent="submit">
           <label class="form-label" for="email">Email</label>

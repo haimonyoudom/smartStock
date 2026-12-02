@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { hash } from 'bcryptjs';
+import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg(
@@ -99,7 +99,7 @@ async function seedBusiness(data: (typeof businesses)[number], passwordHash: str
 }
 
 async function main() {
-  const passwordHash = await hash('SmartStock123!', 12);
+  const passwordHash = await argon2.hash('SmartStock123!');
   for (const business of businesses) await seedBusiness(business, passwordHash);
   console.log('Seeded two development businesses. Password for all seed users: SmartStock123!');
 }

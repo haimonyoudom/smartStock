@@ -2,7 +2,14 @@
 import { ref } from 'vue'
 import type { Product } from '@/types'
 
-const props = defineProps<{ product: Product }>()
+const props = withDefaults(defineProps<{
+  product: Product
+  pending?: boolean
+  serverError?: string | null
+}>(), {
+  pending: false,
+  serverError: null,
+})
 const emit = defineEmits<{ save: [payload: { change: number; reason: string }]; cancel: [] }>()
 
 const change = ref<number | null>(null)
@@ -102,6 +109,9 @@ function onSubmit() {
             <div v-if="error" class="alert alert-danger py-2 px-3 small mb-0">
               {{ error }}
             </div>
+            <div v-if="serverError" class="alert alert-danger py-2 px-3 small mb-0">
+              {{ serverError }}
+            </div>
           </div>
 
           <!-- Modal Footer -->
@@ -109,6 +119,7 @@ function onSubmit() {
             <button
               type="button"
               class="btn btn-outline-secondary"
+              :disabled="pending"
               @click="emit('cancel')"
             >
               Cancel
@@ -116,8 +127,9 @@ function onSubmit() {
             <button
               type="submit"
               class="btn btn-primary px-3"
+              :disabled="pending"
             >
-              Save changes
+              {{ pending ? 'Saving...' : 'Save changes' }}
             </button>
           </div>
         </form>

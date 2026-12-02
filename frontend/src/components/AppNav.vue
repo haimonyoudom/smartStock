@@ -83,6 +83,14 @@ watch(() => route.path, () => {
         </RouterLink>
         <RouterLink
           v-if="role === 'OWNER'"
+          to="/admin"
+          class="sidebar-link nav-link d-flex align-items-center gap-2"
+          @click="closeMenu"
+        >
+          <span>○</span> Admin
+        </RouterLink>
+        <RouterLink
+          v-if="role === 'OWNER'"
           to="/alerts"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
@@ -90,7 +98,6 @@ watch(() => route.path, () => {
           <span>○</span> Alerts
         </RouterLink>
         <RouterLink
-          v-if="role === 'OWNER'"
           to="/sales"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
@@ -141,13 +148,19 @@ watch(() => route.path, () => {
       </RouterLink>
       <RouterLink
         v-if="role === 'OWNER'"
+        to="/admin"
+        class="sidebar-link nav-link d-flex align-items-center gap-2"
+      >
+        <span>○</span> Admin
+      </RouterLink>
+      <RouterLink
+        v-if="role === 'OWNER'"
         to="/alerts"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
         <span>○</span> Alerts
       </RouterLink>
       <RouterLink
-        v-if="role === 'OWNER'"
         to="/sales"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >

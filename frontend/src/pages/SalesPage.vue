@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { saleItemsApi } from '@/api/saleItems'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
-import { users } from '@/data/users'
-import type { Product, Sale, SaleItem } from '@/types'
+import type { Product, Sale } from '@/types'
 
 const sales = ref<Sale[]>([])
 const products = ref<Product[]>([])
@@ -36,8 +34,10 @@ const filteredSales = computed(() =>
     .sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
 )
 
+const completedSales = computed(() => filteredSales.value.filter((sale) => sale.status === 'COMPLETED'))
+
 const totalRevenue = computed(
-  () => Math.round(filteredSales.value.reduce((sum, sale) => sum + sale.totalAmount, 0) * 100) / 100,
+  () => Math.round(completedSales.value.reduce((sum, sale) => sum + sale.totalAmount, 0) * 100) / 100,
 )
 
 const selectedSale = computed(() => filteredSales.value.find((s) => s.id === selectedId.value) ?? null)
@@ -46,22 +46,11 @@ async function loadSales() {
   status.value = 'loading'
   error.value = null
   try {
-    const [saleRecords, saleItems, productRecords] = await Promise.all([
+    const [saleRecords, productRecords] = await Promise.all([
       salesApi.list(),
-      saleItemsApi.list(),
       productsApi.list(),
     ])
-    const itemsBySale = new Map<string, SaleItem[]>()
-    saleItems.forEach((item) => {
-      const items = itemsBySale.get(item.saleId) ?? []
-      items.push(item)
-      itemsBySale.set(item.saleId, items)
-    })
-    sales.value = saleRecords.map((sale) => ({
-      ...sale,
-      createdBy: sale.createdById,
-      items: sale.items.length > 0 ? sale.items : (itemsBySale.get(sale.id) ?? []),
-    }))
+    sales.value = saleRecords
     products.value = productRecords
     status.value = 'success'
   } catch (e) {
@@ -91,12 +80,8 @@ function formatDate(iso: string) {
   })
 }
 
-function receipt(id: string) {
-  return `#${id.padStart(7, '0')}`
-}
-
-function userName(userId: string) {
-  return users.find((user) => user.id === userId)?.name ?? 'Unknown'
+function receipt(sale: Sale) {
+  return `#${sale.saleNumber}`
 }
 
 function productName(productId: string) {
@@ -159,7 +144,7 @@ onMounted(loadSales)
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
               <span class="text-muted small">Completed receipts</span>
-              <strong class="d-block summary-number">{{ filteredSales.length.toLocaleString() }}</strong>
+              <strong class="d-block summary-number">{{ completedSales.length.toLocaleString() }}</strong>
             </div>
           </div>
         </div>
@@ -184,17 +169,25 @@ onMounted(loadSales)
               <tr>
                 <th class="text-uppercase text-muted small">Date &amp; time</th>
                 <th class="text-uppercase text-muted small">Receipt</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">Cashier</th>
+                <th class="text-uppercase text-muted small d-none d-sm-table-cell">Staff ID</th>
                 <th class="text-uppercase text-muted small">Total</th>
+                <th class="text-uppercase text-muted small">Status</th>
                 <th class="text-uppercase text-muted small text-end text-md-start">Details</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="selectedId = sale.id">
                 <td class="text-nowrap" style="font-size: 13px">{{ formatDate(sale.saleDate) }}</td>
-                <td style="font-size: 13px">{{ receipt(sale.id) }}</td>
-                <td class="d-none d-sm-table-cell" style="font-size: 13px">{{ userName(sale.createdBy) }}</td>
+                <td style="font-size: 13px">{{ receipt(sale) }}</td>
+                <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 120px" :title="sale.createdById">
+                  {{ sale.createdById }}
+                </td>
                 <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
+                <td>
+                  <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
+                    {{ sale.status }}
+                  </span>
+                </td>
                 <td class="text-end text-md-start text-nowrap">
                   <button
                     class="btn btn-link btn-sm p-0"
@@ -225,13 +218,13 @@ onMounted(loadSales)
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 480px; width: 92vw">
           <div class="modal-content bg-white shadow-lg border rounded-3 overflow-hidden">
             <div class="modal-header bg-white px-4 py-3">
-              <h5 class="modal-title fw-bold mb-0">Receipt {{ receipt(selectedSale.id) }}</h5>
+              <h5 class="modal-title fw-bold mb-0">Receipt {{ receipt(selectedSale) }}</h5>
               <button type="button" class="btn-close" aria-label="Close" @click="selectedId = null"></button>
             </div>
             <div class="modal-body bg-white p-4">
               <div class="d-flex justify-content-between flex-wrap gap-1 small text-muted mb-3">
                 <span>{{ formatDate(selectedSale.saleDate) }}</span>
-                <span>Cashier: {{ userName(selectedSale.createdBy) }}</span>
+                <span>Staff ID: {{ selectedSale.createdById }}</span>
               </div>
               <p v-if="selectedSale.items.length === 0" class="text-muted small mb-0">
                 No item details recorded for this sale.

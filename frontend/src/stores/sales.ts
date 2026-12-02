@@ -1,19 +1,19 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { sales as sampleSales } from '@/data'
 import { salesApi } from '@/api/sales'
 import { useAuthStore } from './auth'
 import { useProductsStore } from './products'
 import type { CartItem, Sale } from '@/types'
 
-export type CompleteSaleResult = { ok: true; sale: Sale } | { ok: false; error: string }
+export type CompleteSaleResult =
+  | { ok: true; sale: Sale; warning?: string }
+  | { ok: false; error: string }
 
 export const useSalesStore = defineStore('sales', () => {
-  const sales = ref<Sale[]>([...sampleSales])
+  const sales = ref<Sale[]>([])
   const productsStore = useProductsStore()
   const auth = useAuthStore()
 
-  // All or nothing: check everything first, change data only if every line is valid.
   async function completeSale(cart: CartItem[]): Promise<CompleteSaleResult> {
     if (cart.length === 0) return { ok: false, error: 'The cart is empty.' }
     if (!auth.currentUser) return { ok: false, error: 'Your session has expired. Please sign in again.' }
@@ -25,23 +25,17 @@ export const useSalesStore = defineStore('sales', () => {
       }
     }
 
-    // The API validates, prices, and commits the sale and stock movements atomically.
     try {
-      const saved = await salesApi.create({ items: cart })
-      const sale: Sale = {
-        id: saved.id,
-        saleDate: saved.saleDate,
-        totalAmount: saved.totalAmount,
-        createdBy: saved.createdById,
-        items: saved.items,
-      }
-
-      for (const item of cart) {
-        const product = productsStore.products.find((entry) => entry.id === item.productId)
-        if (product) product.stockQuantity -= item.quantity
-      }
+      const sale = await salesApi.create({ items: cart })
       sales.value.unshift(sale)
-      return { ok: true, sale }
+      await productsStore.fetchAll()
+      return {
+        ok: true,
+        sale,
+        ...(productsStore.status === 'error'
+          ? { warning: 'The sale was saved, but inventory could not be refreshed.' }
+          : {}),
+      }
     } catch (e) {
       return {
         ok: false,

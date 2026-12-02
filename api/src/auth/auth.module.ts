@@ -1,12 +1,38 @@
 import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { AuthGuard } from './auth.guard.js';
+import { JwtAuthGuard } from './auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
+import { JWT_AUDIENCE, JWT_ISSUER, JWT_TTL_SECONDS } from './auth.constants.js';
 
 @Module({
+  imports: [
+    JwtModule.registerAsync({
+      useFactory: () => {
+        const secret = process.env.JWT_SECRET;
+        if (!secret || secret.length < 32) {
+          throw new Error('JWT_SECRET must contain at least 32 characters');
+        }
+        return {
+          secret,
+          signOptions: {
+            algorithm: 'HS256',
+            audience: JWT_AUDIENCE,
+            expiresIn: JWT_TTL_SECONDS,
+            issuer: JWT_ISSUER,
+          },
+          verifyOptions: {
+            algorithms: ['HS256'],
+            audience: JWT_AUDIENCE,
+            issuer: JWT_ISSUER,
+          },
+        };
+      },
+    }),
+  ],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, RolesGuard],
-  exports: [AuthService, AuthGuard, RolesGuard],
+  providers: [AuthService, JwtAuthGuard, RolesGuard],
+  exports: [JwtModule, AuthService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

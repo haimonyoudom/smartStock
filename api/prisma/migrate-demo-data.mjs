@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { PrismaClient } from '@prisma/client';
+import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
 const database = JSON.parse(
@@ -75,6 +76,5 @@ try {
 }
 
 async function hashPassword(password) {
-  const { hash } = await import('bcryptjs');
-  return hash(password, 12);
+  return argon2.hash(password);
 }

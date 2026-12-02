@@ -8,4 +8,9 @@ export const productsApi = {
     http<Product>('/products', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: Partial<Product>) =>
     http<Product>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  adjustStock: (id: string, quantityChange: number, reason: string) =>
+    http<Product>(`/products/${id}/adjust-stock`, {
+      method: 'POST',
+      body: JSON.stringify({ quantityChange, reason }),
+    }),
 }

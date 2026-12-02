@@ -67,7 +67,7 @@ to restore stock while retaining their history.
 | `userId` | string | Required; must reference the User making the change |
 | `movementType` | enum | Required; `SALE` or `ADJUSTMENT` |
 | `quantityChange` | integer | Required; non-zero. Negative for a sale or deduction, positive for restock |
-| `reason` | string | Required; 2–100 characters |
+| `reason` | string or null | Null for sale movements; adjustment reason is required and 2–100 characters |
 | `createdAt` | string | Required; ISO 8601 date-time |
 
 ## 2. Request DTOs
@@ -127,14 +127,92 @@ total, deducts stock, and creates the related stock movements.
 records compensating stock movements. Voiding an already voided sale returns
 `409 Conflict`; completed sale history and sale items remain available.
 
-## 3. Endpoint summary
+## 3. Response examples
+
+Registration and login return the same user shape. The session ID is sent only
+in the `HttpOnly` cookie, never in the JSON body:
+
+```json
+{
+  "user": {
+    "id": "user-id",
+    "businessId": "business-id",
+    "name": "Mina Dara",
+    "email": "owner@example.test",
+    "role": "OWNER",
+    "active": true,
+    "business": {
+      "id": "business-id",
+      "name": "Riverside Market",
+      "businessType": "Grocery"
+    }
+  }
+}
+```
+
+Product creation returns the created record, including its tenant ID and
+server-generated fields:
+
+```json
+{
+  "id": "product-id",
+  "businessId": "business-id",
+  "name": "Jasmine Rice 5kg",
+  "sku": "RICE-5KG",
+  "sellingPrice": 12.5,
+  "stockQuantity": 40,
+  "lowStockThreshold": 10,
+  "active": true,
+  "createdAt": "2026-01-01T00:00:00.000Z"
+}
+```
+
+Sale responses include their items. Prices and totals are calculated by the
+server from the product records:
+
+```json
+{
+  "id": "sale-id",
+  "businessId": "business-id",
+  "saleNumber": "server-generated-number",
+  "createdById": "user-id",
+  "saleDate": "2026-01-01T00:00:00.000Z",
+  "totalAmount": 25,
+  "paymentMethod": null,
+  "status": "COMPLETED",
+  "items": [
+    {
+      "id": "sale-item-id",
+      "businessId": "business-id",
+      "saleId": "sale-id",
+      "productId": "product-id",
+      "quantity": 2,
+      "unitPrice": 12.5,
+      "subtotal": 25
+    }
+  ]
+}
+```
+
+Validation errors use NestJS's default exception shape; `message` is an array
+for DTO validation failures:
+
+```json
+{
+  "statusCode": 400,
+  "message": ["sellingPrice must not be less than 0.01"],
+  "error": "Bad Request"
+}
+```
+
+## 4. Endpoint summary
 
 | Method | Path | Request body | Success response | Error statuses | Authentication |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| POST | `/auth/register` | `RegisterDto` | `201 Created` — `{ user }` | `400 Bad Request`; `409 Conflict` | Public |
-| POST | `/auth/login` | `LoginDto` | `200 OK` — `{ user }` and session cookie | `400 Bad Request`; `401 Unauthorized` | Public |
+| POST | `/auth/register` | `RegisterDto` | `201 Created` — `{ user }` and JWT cookie | `400 Bad Request`; `409 Conflict` | Public |
+| POST | `/auth/login` | `LoginDto` | `200 OK` — `{ user }` and JWT cookie | `400 Bad Request`; `401 Unauthorized` | Public |
 | GET | `/auth/me` | None | `200 OK` — current user | `401 Unauthorized` | Authenticated |
-| POST | `/auth/logout` | None | `204 No Content`; clears session cookie | — | Session cookie optional |
+| POST | `/auth/logout` | None | `204 No Content`; clears JWT cookie and revokes its session | — | JWT cookie optional |
 | GET | `/users` | None | `200 OK` — `User[]` | `401 Unauthorized`; `403 Forbidden` | OWNER |
 | GET | `/users/:id` | None | `200 OK` — `User` | `401 Unauthorized`; `404 Not Found` | OWNER |
 | POST | `/users` | `CreateCashierDto` | `201 Created` — `User` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `409 Conflict` | OWNER |
@@ -159,23 +237,37 @@ Collection endpoints return an empty array when there are no matching
 records. The `saleItems` route is available for querying sale items, although
 sales responses also include their items.
 
-## 4. Authentication and roles
+## 5. Authentication and roles
 
-Authentication uses an opaque database-backed session ID in the
-`smart-stock-session` cookie; the API does not return an access token.
+Authentication uses a signed JWT in the `smart-stock-session` cookie; the API
+does not return the token in its JSON body. The token is signed with HS256,
+expires after seven days, and includes the user ID (`sub`) and database session
+ID (`sid`). The database session allows logout and account deactivation to
+revoke the token before its expiry. New passwords are hashed with Argon2id;
+legacy bcrypt hashes are upgraded after a successful login.
 Registration and login return an object with a `user` property containing
 `id`, `businessId`, `name`, `email`, `role`, `active`, and `business`.
 `business` contains its `id`, `name`, and `businessType`.
 Authenticated requests send that cookie automatically when using a browser
-cookie jar, or include it as a `Cookie` header in other clients. The cookie is
-configured with `HttpOnly`, `SameSite=Lax`, `Path=/`, a seven-day `Max-Age`,
-and `Secure` only when `COOKIE_SECURE=true`.
+cookie jar, or include it as a `Cookie` header in other clients. The Vue API
+client includes cookies centrally; the raw JWT is not exposed to JavaScript or
+stored in browser storage. The cookie is configured with `HttpOnly`,
+`SameSite=Lax`, `Path=/`, a seven-day `Max-Age`, and `Secure` only when
+`COOKIE_SECURE=true`. Configure `JWT_SECRET` with a private random value of at
+least 32 characters.
+
+The API restricts credentialed CORS to `FRONTEND_ORIGIN`. State-changing
+requests with an `Origin` header that does not exactly match that configured
+origin are rejected. Requests without an `Origin` header remain supported for
+non-browser clients.
 
 All tenant-owned records are scoped to the `businessId` from the authenticated
 session. A client cannot select another business by supplying a
 `businessId`. Inaccessible single records return `404 Not Found`.
 
-Errors use NestJS's default JSON exception format with `statusCode`,
+Missing, invalid, or expired JWTs return `401 Unauthorized`; authenticated
+users who lack a route's required role receive `403 Forbidden`. Errors use
+NestJS's default JSON exception format with `statusCode`,
 `message`, and `error`. Validation failures return an array in `message`;
 unexpected internal errors return a generic server error response.
 
@@ -183,7 +275,7 @@ unexpected internal errors return a generic server error response.
 | :--- | :--- | :--- |
 | `/auth/register`, `/auth/login` | No | Public |
 | `/auth/me` | Yes | Any authenticated user |
-| `/auth/logout` | No | Public; an existing session is revoked |
+| `/auth/logout` | No | Public; a valid JWT's session is revoked |
 | `/users*` | Yes | `OWNER` |
 | Product reads | Yes | `OWNER`, `CASHIER` |
 | Product create, update, delete | Yes | `OWNER` |
