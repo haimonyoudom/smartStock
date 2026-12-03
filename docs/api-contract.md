@@ -122,10 +122,12 @@ total, deducts stock, and creates the related stock movements.
 
 ### Void sale
 
-`PATCH /sales/:id/void` has no request body. It changes a completed sale to
-`VOIDED`, restores its quantities to the products in the same business, and
-records compensating stock movements. Voiding an already voided sale returns
-`409 Conflict`; completed sale history and sale items remain available.
+`PATCH /sales/:id/void` has no request body. An OWNER may void any completed
+sale in their business; a CASHIER may void only a sale they created. It changes
+a completed sale to `VOIDED`, restores its quantities to products in the same
+business, and records compensating stock movements. Voiding an already voided
+sale returns `409 Conflict`; completed sale history and sale items remain
+available.
 
 ## 3. Response examples
 
@@ -207,31 +209,38 @@ for DTO validation failures:
 
 ## 4. Endpoint summary
 
-| Method | Path | Request body | Success response | Error statuses | Authentication |
+| Method | Endpoint | Authentication | Allowed roles | Success | Unauthorized/Forbidden |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| POST | `/auth/register` | `RegisterDto` | `201 Created` — `{ user }` and JWT cookie | `400 Bad Request`; `409 Conflict` | Public |
-| POST | `/auth/login` | `LoginDto` | `200 OK` — `{ user }` and JWT cookie | `400 Bad Request`; `401 Unauthorized` | Public |
-| GET | `/auth/me` | None | `200 OK` — current user | `401 Unauthorized` | Authenticated |
-| POST | `/auth/logout` | None | `204 No Content`; clears JWT cookie and revokes its session | — | JWT cookie optional |
-| GET | `/users` | None | `200 OK` — `User[]` | `401 Unauthorized`; `403 Forbidden` | OWNER |
-| GET | `/users/:id` | None | `200 OK` — `User` | `401 Unauthorized`; `404 Not Found` | OWNER |
-| POST | `/users` | `CreateCashierDto` | `201 Created` — `User` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `409 Conflict` | OWNER |
-| PATCH | `/users/:id` | `{ active: boolean }` | `200 OK` — `User` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `404 Not Found`; `409 Conflict` | OWNER |
-| GET | `/products` | None | `200 OK` — `Product[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/products/low-stock` | None | `200 OK` — `Product[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/products/:id` | None | `200 OK` — `Product` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
-| POST | `/products` | `CreateProductDto` | `201 Created` — `Product` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `409 Conflict` | OWNER |
-| PATCH | `/products/:id` | `UpdateProductDto` | `200 OK` — `Product` | `400 Bad Request`; `401 Unauthorized`; `403 Forbidden`; `404 Not Found`; `409 Conflict` | OWNER |
-| DELETE | `/products/:id` | None | `204 No Content`; archives by setting `active` to `false` | `401 Unauthorized`; `403 Forbidden`; `404 Not Found` | OWNER |
-| POST | `/products/:id/adjust-stock` | `AdjustStockDto` | `201 Created` — `Product` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found`; `422 Unprocessable Entity` | OWNER or CASHIER |
-| GET | `/sales` | None | `200 OK` — `Sale[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/sales/:id` | None | `200 OK` — `Sale` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
-| POST | `/sales` | `CreateSaleDto` | `201 Created` — `Sale` | `400 Bad Request`; `401 Unauthorized`; `404 Not Found`; `409 Conflict` | OWNER or CASHIER |
-| PATCH | `/sales/:id/void` | None | `200 OK` — voided `Sale` | `401 Unauthorized`; `404 Not Found`; `409 Conflict` | OWNER or CASHIER |
-| GET | `/saleItems` | None | `200 OK` — `SaleItem[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/saleItems?saleId=:saleId` | None | `200 OK` — `SaleItem[]` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
-| GET | `/stockMovements` | None | `200 OK` — `StockMovement[]` | `401 Unauthorized` | OWNER or CASHIER |
-| GET | `/stockMovements?productId=:productId` | None | `200 OK` — `StockMovement[]` | `401 Unauthorized`; `404 Not Found` | OWNER or CASHIER |
+| GET | `/` | No | Public | `200 OK` — greeting | — |
+| POST | `/auth/register` | No | Public | `201 Created` — `{ user }` and JWT cookie | `403` — disallowed Origin |
+| POST | `/auth/login` | No | Public | `200 OK` — `{ user }` and JWT cookie | `401` — invalid credentials; `403` — disallowed Origin |
+| GET | `/auth/me` | JWT cookie required | Any authenticated user | `200 OK` — current user | `401` — missing, invalid, expired, or revoked JWT |
+| POST | `/auth/logout` | Optional JWT cookie | Public | `204 No Content` — revokes session when valid and clears cookie | `403` — disallowed Origin |
+| GET | `/users` | JWT cookie required | `OWNER` | `200 OK` — `User[]` | `401` — unauthenticated; `403` — insufficient role |
+| GET | `/users/:id` | JWT cookie required | `OWNER` | `200 OK` — `User` | `401` — unauthenticated; `403` — insufficient role |
+| POST | `/users` | JWT cookie required | `OWNER` | `201 Created` — `User` | `401` — unauthenticated; `403` — insufficient role or disallowed Origin |
+| PATCH | `/users/:id` | JWT cookie required | `OWNER` | `200 OK` — `User` | `401` — unauthenticated; `403` — insufficient role or disallowed Origin |
+| GET | `/products` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — `Product[]` | `401` — unauthenticated |
+| GET | `/products/low-stock` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — `Product[]` | `401` — unauthenticated |
+| GET | `/products/:id` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — `Product` | `401` — unauthenticated |
+| POST | `/products` | JWT cookie required | `OWNER` | `201 Created` — `Product` | `401` — unauthenticated; `403` — insufficient role or disallowed Origin |
+| PATCH | `/products/:id` | JWT cookie required | `OWNER` | `200 OK` — `Product` | `401` — unauthenticated; `403` — insufficient role or disallowed Origin |
+| DELETE | `/products/:id` | JWT cookie required | `OWNER` | `204 No Content` — archives product | `401` — unauthenticated; `403` — insufficient role or disallowed Origin |
+| POST | `/products/:id/adjust-stock` | JWT cookie required | `OWNER`, `CASHIER` | `201 Created` — updated `Product` | `401` — unauthenticated; `403` — disallowed Origin |
+| GET | `/sales` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — all business sales for OWNER; own sales for CASHIER | `401` — unauthenticated |
+| GET | `/sales/:id` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — business sale for OWNER; own sale for CASHIER | `401` — unauthenticated; `404` — outside access scope |
+| POST | `/sales` | JWT cookie required | `OWNER`, `CASHIER` | `201 Created` — `Sale` | `401` — unauthenticated; `403` — disallowed Origin |
+| PATCH | `/sales/:id/void` | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — voided business sale for OWNER; own sale for CASHIER | `401` — unauthenticated; `403` — disallowed Origin; `404` — outside access scope |
+| GET | `/saleItems` (optional `saleId`) | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — business sale items for OWNER; own sale items for CASHIER | `401` — unauthenticated; `404` — requested sale outside access scope |
+| GET | `/stockMovements` (optional `productId`) | JWT cookie required | `OWNER`, `CASHIER` | `200 OK` — `StockMovement[]` | `401` — unauthenticated |
+
+Other route-specific errors include `400 Bad Request` for validation failures,
+`404 Not Found` for missing or out-of-tenant records, `409 Conflict` for
+duplicate records, insufficient sale stock, or an already-voided sale, and
+`422 Unprocessable Entity` when an adjustment would make stock negative.
+State-changing requests with a supplied Origin that does not match
+`FRONTEND_ORIGIN` receive `403 Forbidden`, including public authentication
+routes.
 
 Collection endpoints return an empty array when there are no matching
 records. The `saleItems` route is available for querying sale items, although
@@ -263,7 +272,10 @@ non-browser clients.
 
 All tenant-owned records are scoped to the `businessId` from the authenticated
 session. A client cannot select another business by supplying a
-`businessId`. Inaccessible single records return `404 Not Found`.
+`businessId`. Sale collection, detail, sale-item, and void queries additionally
+restrict CASHIER users to sales whose `createdById` matches their authenticated
+user ID. OWNER users can access all sales in their business. Inaccessible
+single records return `404 Not Found`.
 
 Missing, invalid, or expired JWTs return `401 Unauthorized`; authenticated
 users who lack a route's required role receive `403 Forbidden`. Errors use
@@ -280,6 +292,7 @@ unexpected internal errors return a generic server error response.
 | Product reads | Yes | `OWNER`, `CASHIER` |
 | Product create, update, delete | Yes | `OWNER` |
 | Stock adjustment | Yes | `OWNER`, `CASHIER` |
-| Sales and sale-item reads | Yes | `OWNER`, `CASHIER` |
-| Create sale | Yes | `OWNER`, `CASHIER` |
+| Sales and sale-item reads | Yes | `OWNER` sees all business sales; `CASHIER` sees only own sales |
+| Create sale | Yes | `OWNER`, `CASHIER`; creator is assigned from authenticated user |
+| Void sale | Yes | `OWNER` may void business sales; `CASHIER` may void own sales |
 | Stock-movement reads | Yes | `OWNER`, `CASHIER` |

@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service.js';
 import { UsersService } from './users.service.js';
 
@@ -8,6 +9,7 @@ describe('UsersService', () => {
   const prisma = {
     user: {
       findFirst: vi.fn(),
+      create: vi.fn(),
       updateMany: vi.fn(),
     },
   };
@@ -36,6 +38,29 @@ describe('UsersService', () => {
     prisma.user.findFirst.mockResolvedValue(null);
 
     await expect(service.findOne('user-b', 'business-a')).rejects.toThrow(NotFoundException);
+  });
+
+  it('creates cashier accounts with an Argon2id hash and never returns it', async () => {
+    const cashier = {
+      id: 'cashier-a',
+      name: 'Cashier A',
+      email: 'cashier-a@test.local',
+      role: 'CASHIER',
+      active: true,
+    };
+    prisma.user.create.mockResolvedValue(cashier);
+
+    const result = await service.createCashier({
+      name: cashier.name,
+      email: cashier.email,
+      password: 'password123',
+    }, 'business-a');
+
+    const createArgs = prisma.user.create.mock.calls[0][0];
+    expect(createArgs.data.passwordHash).toMatch(/^\$argon2id\$/);
+    await expect(argon2.verify(createArgs.data.passwordHash, 'password123')).resolves.toBe(true);
+    expect(result).toEqual(cashier);
+    expect(result).not.toHaveProperty('passwordHash');
   });
 
   it('updates cashier status using both user and business identifiers', async () => {

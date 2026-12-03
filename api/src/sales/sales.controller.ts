@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/auth.guard.js';
+import type { AuthenticatedRequest } from '../auth/auth.types.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { SalesService } from './sales.service.js';
 
@@ -10,27 +10,27 @@ export class SalesController {
   constructor(private readonly salesService: SalesService) {}
 
   @Get('sales')
-  findAll(@Req() req: Request & { user: { businessId: string } }) {
-    return this.salesService.findAll(req.user.businessId);
+  findAll(@Req() req: AuthenticatedRequest) {
+    return this.salesService.findAll(req.user);
   }
 
   @Get('sales/:id')
-  findOne(@Param('id') id: string, @Req() req: Request & { user: { businessId: string } }) {
-    return this.salesService.findOne(id, req.user.businessId);
+  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.salesService.findOne(id, req.user);
   }
 
   @Post('sales')
-  create(@Body() dto: CreateSaleDto, @Req() req: Request & { user: { businessId: string; id: string } }) {
-    return this.salesService.create(dto, req.user.businessId, req.user.id);
+  create(@Body() dto: CreateSaleDto, @Req() req: AuthenticatedRequest) {
+    return this.salesService.create(dto, req.user);
   }
 
   @Patch('sales/:id/void')
-  void(@Param('id') id: string, @Req() req: Request & { user: { businessId: string; id: string } }) {
-    return this.salesService.void(id, req.user.businessId, req.user.id);
+  void(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.salesService.void(id, req.user);
   }
 
   @Get('saleItems')
-  findItems(@Query('saleId') saleId: string | undefined, @Req() req: Request & { user: { businessId: string } }) {
-    return this.salesService.findItems(req.user.businessId, saleId);
+  findItems(@Query('saleId') saleId: string | undefined, @Req() req: AuthenticatedRequest) {
+    return this.salesService.findItems(req.user, saleId);
   }
 }

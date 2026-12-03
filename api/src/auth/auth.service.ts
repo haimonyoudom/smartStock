@@ -28,7 +28,7 @@ export class AuthService {
           data: {
             email,
             name: dto.name,
-            passwordHash: await argon2.hash(dto.password),
+            passwordHash: await argon2.hash(dto.password, { type: argon2.argon2id }),
             role: 'OWNER',
             business: { create: { name: dto.businessName, businessType: dto.businessType } },
           },
@@ -61,7 +61,7 @@ export class AuthService {
     if (isLegacyBcrypt) {
       await this.prisma.user.updateMany({
         where: { id: user.id, passwordHash: user.passwordHash },
-        data: { passwordHash: await argon2.hash(password) },
+        data: { passwordHash: await argon2.hash(password, { type: argon2.argon2id }) },
       });
     }
 

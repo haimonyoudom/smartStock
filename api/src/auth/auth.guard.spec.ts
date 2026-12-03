@@ -63,6 +63,18 @@ describe('JwtAuthGuard', () => {
     expect(authService.getSessionUser).not.toHaveBeenCalled();
   });
 
+  it('rejects expired JWTs without looking up a session', async () => {
+    const request = {
+      cookies: { [AUTH_COOKIE_NAME]: 'expired-token' },
+    } as Request;
+    const error = new Error('jwt expired');
+    error.name = 'TokenExpiredError';
+    jwtService.verifyAsync.mockRejectedValue(error);
+
+    await expect(guard.canActivate(contextFor(request))).rejects.toThrow(UnauthorizedException);
+    expect(authService.getSessionUser).not.toHaveBeenCalled();
+  });
+
   it('rejects a JWT whose subject does not match its stored session', async () => {
     const request = {
       cookies: { [AUTH_COOKIE_NAME]: 'signed-token' },

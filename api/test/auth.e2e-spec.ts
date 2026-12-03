@@ -158,6 +158,70 @@ describe('Authentication, authorization, and tenant isolation', () => {
       });
   });
 
+  it('limits cashier sale history, details, items, and voids to their own sales', async () => {
+    const ownerAgent = request.agent(app.getHttpServer());
+    const owner = await registerOwner(ownerAgent, 'Sales Visibility Business');
+    const product = await ownerAgent.post('/products').send({
+      name: 'Visibility Test Product',
+      sku: `V-${randomUUID().slice(0, 8)}`,
+      sellingPrice: 4,
+      stockQuantity: 10,
+      lowStockThreshold: 1,
+    }).expect(201);
+
+    async function createCashier(name: string) {
+      const email = `cashier-${randomUUID()}@test.local`;
+      const user = await ownerAgent.post('/users').send({
+        name,
+        email,
+        password: 'password123',
+      }).expect(201);
+      const agent = request.agent(app.getHttpServer());
+      await agent.post('/auth/login').send({ email, password: 'password123' }).expect(200);
+      return { user: user.body, agent };
+    }
+
+    const cashierA = await createCashier('Cashier A');
+    const cashierB = await createCashier('Cashier B');
+    const items = [{ productId: product.body.id, quantity: 1 }];
+    const ownerSale = await ownerAgent.post('/sales').send({ items }).expect(201);
+
+    await cashierA.agent.post('/sales').send({
+      items,
+      businessId: 'forged-business-id',
+      createdById: owner.id,
+    }).expect(400);
+    const cashierASale = await cashierA.agent.post('/sales').send({ items }).expect(201)
+      .expect(({ body }) => expect(body.createdById).toBe(cashierA.user.id));
+    const cashierBSale = await cashierB.agent.post('/sales').send({ items }).expect(201)
+      .expect(({ body }) => expect(body.createdById).toBe(cashierB.user.id));
+
+    await request(app.getHttpServer()).get('/sales').expect(401);
+    await ownerAgent.get('/sales').expect(200).expect(({ body }) => {
+      expect(body.map((sale: { id: string }) => sale.id).sort())
+        .toEqual([ownerSale.body.id, cashierASale.body.id, cashierBSale.body.id].sort());
+    });
+    await cashierA.agent.get('/sales').expect(200).expect(({ body }) => {
+      expect(body).toHaveLength(1);
+      expect(body[0].id).toBe(cashierASale.body.id);
+      expect(body[0].createdById).toBe(cashierA.user.id);
+    });
+    await cashierA.agent.get(`/sales/${cashierASale.body.id}`).expect(200);
+    await cashierA.agent.get(`/sales/${ownerSale.body.id}`).expect(404);
+    await cashierA.agent.get(`/sales/${cashierBSale.body.id}`).expect(404);
+    await cashierA.agent.get(`/saleItems?saleId=${ownerSale.body.id}`).expect(404);
+    await cashierA.agent.get('/saleItems').expect(200).expect(({ body }) => {
+      expect(body).toHaveLength(1);
+      expect(body[0].saleId).toBe(cashierASale.body.id);
+    });
+    await cashierA.agent.patch(`/sales/${cashierBSale.body.id}/void`).expect(404);
+    await cashierA.agent.patch(`/sales/${ownerSale.body.id}/void`).expect(404);
+    await cashierA.agent.patch(`/sales/${cashierASale.body.id}/void`).expect(200);
+
+    await ownerAgent.get(`/sales/${cashierASale.body.id}`).expect(200);
+    expect(businessIds).toContain(owner.businessId);
+  });
+
   it('prevents concurrent sales from overselling or leaving a partial sale', async () => {
     const firstAgent = request.agent(app.getHttpServer());
     const owner = await registerOwner(firstAgent, 'Concurrent Sales Business');
@@ -327,6 +391,13 @@ describe('Authentication, authorization, and tenant isolation', () => {
     await ownerBAgent.get(`/products/${product.body.id}`).expect(404);
     await ownerBAgent.patch(`/products/${product.body.id}`).send({ name: 'Cross-tenant update' }).expect(404);
     await ownerBAgent.delete(`/products/${product.body.id}`).expect(404);
+    await ownerBAgent.post(`/products/${product.body.id}/adjust-stock`).send({
+      quantityChange: 1,
+      reason: 'Cross-tenant adjustment',
+    }).expect(404);
+    await ownerBAgent.post('/sales').send({
+      items: [{ productId: product.body.id, quantity: 1 }],
+    }).expect(404);
     await ownerBAgent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
     await ownerBAgent.get(`/sales/${sale.body.id}`).expect(404);
     await ownerBAgent.patch(`/sales/${sale.body.id}/void`).expect(404);

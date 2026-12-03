@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
+import { useAuthStore } from '@/stores/auth'
 import type { Product, Sale } from '@/types'
 
+const auth = useAuthStore()
 const sales = ref<Sale[]>([])
 const products = ref<Product[]>([])
 const status = ref<'loading' | 'success' | 'error'>('loading')
@@ -135,7 +137,9 @@ onMounted(loadSales)
         <div class="col-12 col-sm-6">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
-              <span class="text-muted small">Total revenue</span>
+              <span class="text-muted small">
+                {{ auth.currentUser?.role === 'OWNER' ? 'Total business revenue' : 'Personal sales total' }}
+              </span>
               <strong class="d-block summary-number">{{ money(totalRevenue) }}</strong>
             </div>
           </div>

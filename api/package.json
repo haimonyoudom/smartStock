@@ -22,6 +22,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "data:migrate-demo": "node prisma/migrate-demo-data.mjs",
     "db:seed": "prisma db seed",
+    "db:seed-emart-demo": "node --experimental-strip-types prisma/seed-emart-demo.ts",
     "docker:db": "docker compose up -d postgres",
     "docker:down": "docker compose down"
   },

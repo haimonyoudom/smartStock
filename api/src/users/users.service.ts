@@ -23,7 +23,7 @@ export class UsersService {
           businessId,
           name: dto.name,
           email: dto.email.toLowerCase(),
-          passwordHash: await argon2.hash(dto.password),
+          passwordHash: await argon2.hash(dto.password, { type: argon2.argon2id }),
           role: 'CASHIER',
         },
         select: { id: true, name: true, email: true, role: true, active: true },
