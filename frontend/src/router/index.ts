@@ -4,9 +4,9 @@ import { useAuthStore } from '@/stores/auth'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', name: 'login', component: () => import('@/pages/LoginPage.vue'), meta: { public: true } },
-    { path: '/register', name: 'register', component: () => import('@/pages/RegisterPage.vue'), meta: { public: true } },
-    { path: '/', redirect: '/products' },
+    { path: '/', name: 'landing', component: () => import('@/pages/LandingPage.vue'), meta: { public: true } },
+    { path: '/login', name: 'login', component: () => import('@/pages/LoginPage.vue'), meta: { public: true, guestOnly: true } },
+    { path: '/register', name: 'register', component: () => import('@/pages/RegisterPage.vue'), meta: { public: true, guestOnly: true } },
     { path: '/products', name: 'products',
       component: () => import('@/pages/ProductsPage.vue') },
     { path: '/admin', name: 'admin', meta: { ownerOnly: true },
@@ -27,7 +27,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
   return auth.restoreSession().then(() => {
-    if (to.meta.public && auth.currentUser) {
+    if (to.meta.guestOnly && auth.currentUser) {
       return { name: 'products' }
     }
     if (!to.meta.public && !auth.currentUser) {

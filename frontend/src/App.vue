@@ -22,10 +22,10 @@ async function logout() {
 
 <template>
   <div class="app-layout">
-    <AppNav v-if="auth.currentUser" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
+    <AppNav v-if="auth.currentUser && route.name !== 'landing'" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
 
     <!-- Desktop Topbar (Hidden on mobile < 992px) -->
-    <header v-if="auth.currentUser" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
+    <header v-if="auth.currentUser && route.name !== 'landing'" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
       <div class="global-search">
         <input
           type="text"
@@ -46,7 +46,7 @@ async function logout() {
       </div>
     </header>
 
-    <main class="main-content">
+    <main :class="route.name === 'landing' ? 'landing-content' : 'main-content'">
       <RouterView />
     </main>
   </div>
@@ -104,6 +104,13 @@ body {
   background: #f6f8fc;
   min-height: 100vh;
   box-sizing: border-box;
+}
+
+.landing-content {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
 }
 
 /* Mobile Layout (< 992px) */

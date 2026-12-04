@@ -68,6 +68,13 @@ watch(() => route.path, () => {
     <div v-if="isMenuOpen" class="mobile-collapse-menu d-lg-none shadow-lg">
       <nav class="d-flex flex-column gap-1">
         <RouterLink
+          to="/"
+          class="sidebar-link nav-link d-flex align-items-center gap-2"
+          @click="closeMenu"
+        >
+          <span>○</span> Landing page
+        </RouterLink>
+        <RouterLink
           to="/products"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
@@ -140,6 +147,9 @@ watch(() => route.path, () => {
 
     <!-- Nav links -->
     <nav class="d-flex flex-column gap-1 px-2 mt-4 flex-grow-1">
+      <RouterLink to="/" class="sidebar-link nav-link d-flex align-items-center gap-2">
+        <span>○</span> Landing page
+      </RouterLink>
       <RouterLink to="/products" class="sidebar-link nav-link d-flex align-items-center gap-2">
         <span>●</span> Products
       </RouterLink>

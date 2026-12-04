@@ -198,8 +198,9 @@ describe('Authentication, authorization, and tenant isolation', () => {
 
     await request(app.getHttpServer()).get('/sales').expect(401);
     await ownerAgent.get('/sales').expect(200).expect(({ body }) => {
-      expect(body.map((sale: { id: string }) => sale.id).sort())
-        .toEqual([ownerSale.body.id, cashierASale.body.id, cashierBSale.body.id].sort());
+      expect(body.map((sale: { id: string }) => sale.id).sort((a: string, b: string) => a.localeCompare(b)))
+        .toEqual([ownerSale.body.id, cashierASale.body.id, cashierBSale.body.id]
+          .sort((a: string, b: string) => a.localeCompare(b)));
     });
     await cashierA.agent.get('/sales').expect(200).expect(({ body }) => {
       expect(body).toHaveLength(1);

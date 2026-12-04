@@ -6,10 +6,13 @@ import { PrismaPg } from '@prisma/adapter-pg';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL must be set');
+    }
+
     super({
-      adapter: new PrismaPg(
-        process.env.DATABASE_URL ?? 'postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock',
-      ),
+      adapter: new PrismaPg(databaseUrl),
     });
   }
 
