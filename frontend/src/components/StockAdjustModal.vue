@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Product } from '@/types'
+import { useI18n } from '@/i18n'
 
+const { t } = useI18n()
 const props = withDefaults(defineProps<{
   product: Product
   pending?: boolean
@@ -18,15 +20,15 @@ const error = ref<string | null>(null)
 
 function onSubmit() {
   if (change.value === null || change.value === 0 || !Number.isInteger(change.value)) {
-    error.value = 'Please enter a valid whole number that is not 0.'
+    error.value = t('Please enter a valid whole number that is not 0.')
     return
   }
   if (!reason.value.trim()) {
-    error.value = 'Please enter a reason for adjusting stock.'
+    error.value = t('Please enter a reason for adjusting stock.')
     return
   }
   if (props.product.stockQuantity + change.value < 0) {
-    error.value = `Stock cannot fall below 0 (${props.product.name} currently has ${props.product.stockQuantity}).`
+    error.value = `${t('Stock cannot fall below 0')} (${props.product.name} ${t('currently has')} ${props.product.stockQuantity}).`
     return
   }
   error.value = null
@@ -52,11 +54,11 @@ function onSubmit() {
         >
           <!-- Modal Header -->
           <div class="modal-header bg-white border-bottom px-4 py-3">
-            <h5 class="modal-title fw-bold text-dark mb-0">Adjust Stock</h5>
+            <h5 class="modal-title fw-bold text-dark mb-0">{{ t('Adjust Stock') }}</h5>
             <button
               type="button"
               class="btn-close"
-              aria-label="Close"
+              :aria-label="t('Close')"
               @click="emit('cancel')"
             ></button>
           </div>
@@ -69,7 +71,7 @@ function onSubmit() {
               <div class="d-flex justify-content-between align-items-center mt-1">
                 <small class="text-muted">SKU: {{ product.sku }}</small>
                 <small class="text-muted">
-                  Current stock: <strong class="text-primary">{{ product.stockQuantity }}</strong>
+                  {{ t('Current stock') }}: <strong class="text-primary">{{ product.stockQuantity }}</strong>
                 </small>
               </div>
             </div>
@@ -77,18 +79,18 @@ function onSubmit() {
             <!-- Change Input -->
             <div>
               <label class="form-label small fw-semibold text-dark">
-                Stock Change (use negative to reduce stock)
+                {{ t('Stock Change (use negative to reduce stock)') }}
               </label>
               <input
                 v-model.number="change"
                 class="form-control"
                 type="number"
                 step="1"
-                placeholder="e.g. 10 or -5"
+                :placeholder="t('e.g. 10 or -5')"
                 autofocus
               />
               <small class="text-muted d-block mt-1" style="font-size: 11px">
-                New stock level:
+                {{ t('New stock level') }}:
                 <strong :class="product.stockQuantity + (change || 0) < 0 ? 'text-danger' : 'text-success'">
                   {{ product.stockQuantity + (change || 0) }}
                 </strong>
@@ -97,12 +99,12 @@ function onSubmit() {
 
             <!-- Reason Input -->
             <div>
-              <label class="form-label small fw-semibold text-dark">Reason</label>
+              <label class="form-label small fw-semibold text-dark">{{ t('Reason') }}</label>
               <input
                 v-model="reason"
                 class="form-control"
                 type="text"
-                placeholder="e.g. Restock delivery, inventory audit"
+                :placeholder="t('e.g. Restock delivery, inventory audit')"
               />
             </div>
 
@@ -122,14 +124,14 @@ function onSubmit() {
               :disabled="pending"
               @click="emit('cancel')"
             >
-              Cancel
+              {{ t('Cancel') }}
             </button>
             <button
               type="submit"
               class="btn btn-primary px-3"
               :disabled="pending"
             >
-              {{ pending ? 'Saving...' : 'Save changes' }}
+              {{ pending ? t('Saving...') : t('Save changes') }}
             </button>
           </div>
         </form>

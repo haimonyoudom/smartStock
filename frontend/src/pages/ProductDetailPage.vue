@@ -2,9 +2,11 @@
 import { computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProductsStore } from '@/stores/products'
+import { locale, useI18n } from '@/i18n'
 
 const props = defineProps<{ id: string }>()
 const store = useProductsStore()
+const { t } = useI18n()
 const { status, stockMovements } = storeToRefs(store)
 
 watch(() => props.id, () => store.load(), { immediate: true })
@@ -22,7 +24,7 @@ const movements = computed(() =>
 )
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleString('en-GB', {
+  return new Date(iso).toLocaleString(locale.value === 'kh' ? 'km-KH' : 'en-GB', {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   })
 }
@@ -35,15 +37,15 @@ function formatType(type: string) {
 <template>
   <section style="max-width: 1000px">
     <RouterLink class="btn btn-link p-0 mb-3 text-decoration-none" to="/products">
-      ← Back to products
+      ← {{ t('Back to products') }}
     </RouterLink>
 
-    <p v-if="status === 'loading' || status === 'idle'" class="text-muted py-3">Loading...</p>
-    <p v-else-if="status === 'error'" class="text-danger py-3">Could not load the product.</p>
+    <p v-if="status === 'loading' || status === 'idle'" class="text-muted py-3">{{ t('Loading...') }}</p>
+    <p v-else-if="status === 'error'" class="text-danger py-3">{{ t('Could not load the product.') }}</p>
 
     <div v-else-if="!product" class="card border-0 shadow-sm p-4">
-      <h2 style="font-size: 18px">Product not found</h2>
-      <p class="text-muted mb-0">This product does not exist.</p>
+      <h2 style="font-size: 18px">{{ t('Product not found') }}</h2>
+      <p class="text-muted mb-0">{{ t('This product does not exist.') }}</p>
     </div>
 
     <template v-else>
@@ -54,9 +56,9 @@ function formatType(type: string) {
           <p class="text-muted mb-0" style="font-size: 13px">SKU {{ product.sku }}</p>
         </div>
         <div class="d-flex gap-2 flex-shrink-0 mt-1 mt-sm-0">
-          <span v-if="!product.active" class="badge bg-secondary">Inactive</span>
+          <span v-if="!product.active" class="badge bg-secondary">{{ t('Inactive') }}</span>
           <span :class="['badge', isLow ? 'bg-danger' : 'bg-success']">
-            {{ isLow ? 'Low stock' : 'In stock' }}
+            {{ t(isLow ? 'Low stock' : 'In stock') }}
           </span>
         </div>
       </div>
@@ -66,7 +68,7 @@ function formatType(type: string) {
         <div class="col-6 col-md-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body p-3">
-              <div class="text-muted mb-1" style="font-size: 11px">Current stock</div>
+              <div class="text-muted mb-1" style="font-size: 11px">{{ t('Current stock') }}</div>
               <strong :class="isLow ? 'text-danger' : 'text-dark'" class="stat-number">
                 {{ product.stockQuantity }}
               </strong>
@@ -76,7 +78,7 @@ function formatType(type: string) {
         <div class="col-6 col-md-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body p-3">
-              <div class="text-muted mb-1" style="font-size: 11px">Low-stock threshold</div>
+              <div class="text-muted mb-1" style="font-size: 11px">{{ t('Low-stock threshold') }}</div>
               <strong class="text-dark stat-number">{{ product.lowStockThreshold }}</strong>
             </div>
           </div>
@@ -84,7 +86,7 @@ function formatType(type: string) {
         <div class="col-6 col-md-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body p-3">
-              <div class="text-muted mb-1" style="font-size: 11px">Selling price</div>
+              <div class="text-muted mb-1" style="font-size: 11px">{{ t('Selling price') }}</div>
               <strong class="text-dark stat-number">${{ product.sellingPrice.toFixed(2) }}</strong>
             </div>
           </div>
@@ -92,7 +94,7 @@ function formatType(type: string) {
         <div class="col-6 col-md-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body p-3">
-              <div class="text-muted mb-1" style="font-size: 11px">Movements</div>
+              <div class="text-muted mb-1" style="font-size: 11px">{{ t('Movements') }}</div>
               <strong class="text-dark stat-number">{{ movements.length }}</strong>
             </div>
           </div>
@@ -103,22 +105,22 @@ function formatType(type: string) {
       <div class="card border-0 shadow-sm">
         <div class="card-body pb-0">
           <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-            <h2 class="mb-0" style="font-size: 16px; color: #172b4d">Stock history</h2>
-            <span class="text-muted" style="font-size: 12px">{{ movements.length }} records</span>
+            <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Stock history') }}</h2>
+            <span class="text-muted" style="font-size: 12px">{{ movements.length }} {{ t('records') }}</span>
           </div>
         </div>
 
-        <p v-if="movements.length === 0" class="text-muted px-4 pb-4">No stock movements yet.</p>
+        <p v-if="movements.length === 0" class="text-muted px-4 pb-4">{{ t('No stock movements yet.') }}</p>
 
         <div v-else class="table-responsive">
           <table class="table table-striped table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th class="text-uppercase text-muted small">Date</th>
-                <th class="text-uppercase text-muted small">Type</th>
-                <th class="text-uppercase text-muted small">Change</th>
-                <th class="text-uppercase text-muted small">Reason</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">By</th>
+                <th class="text-uppercase text-muted small">{{ t('Date') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Type') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Change') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Reason') }}</th>
+                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('By') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -126,7 +128,7 @@ function formatType(type: string) {
                 <td class="text-muted" style="font-size: 12px; white-space: nowrap">{{ formatDate(m.createdAt) }}</td>
                 <td>
                   <span class="badge" style="background: #eef1ff; color: #3f51b5; font-size: 11px">
-                    {{ formatType(m.movementType) }}
+                    {{ t(formatType(m.movementType)) }}
                   </span>
                 </td>
                 <td>

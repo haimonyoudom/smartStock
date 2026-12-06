@@ -1,11 +1,11 @@
 
-# SmartStock — M2 Database Implementation Completion
+# Vendra — M2 Database Implementation Completion
 
 ## Role
 
 Act as a senior NestJS, Prisma ORM, and PostgreSQL/SQLite backend engineer.
 
-Your task is to inspect, complete, and verify the existing SmartStock backend to satisfy **Milestone 2 (M2) Database Implementation Requirements**.
+Your task is to inspect, complete, and verify the existing Vendra backend to satisfy **Milestone 2 (M2) Database Implementation Requirements**.
 
 You must work with the existing codebase. Do not rebuild the project from scratch or blindly replace working implementations.
 
@@ -13,7 +13,7 @@ You must work with the existing codebase. Do not rebuild the project from scratc
 
 ## 1. Project Context
 
-SmartStock is a multi-tenant inventory and sales management system for small businesses.
+Vendra is a multi-tenant inventory and sales management system for small businesses.
 
 ### Existing architecture
 
@@ -341,7 +341,7 @@ Document important transaction decisions.
 
 ## Requirement 5 — README Documentation
 
-Replace the default NestJS README with a useful SmartStock backend README.
+Replace the default NestJS README with a useful Vendra backend README.
 
 Update:
 
@@ -351,7 +351,7 @@ Include the following sections.
 
 ### 1. Project Overview
 
-Explain what SmartStock is and what the backend does.
+Explain what Vendra is and what the backend does.
 
 ### 2. Technology Stack
 
@@ -563,7 +563,7 @@ Explain anything that could not be completed.
 
 ### 9. Final Assessment
 
-State honestly whether SmartStock satisfies all five M2 requirements.
+State honestly whether Vendra satisfies all five M2 requirements.
 
 ---
 
@@ -571,7 +571,7 @@ State honestly whether SmartStock satisfies all five M2 requirements.
 
 Work systematically from inspection to implementation to verification.
 
-**Your priority is to complete M2 using the existing SmartStock architecture, not to redesign SmartStock.**
+**Your priority is to complete M2 using the existing Vendra architecture, not to redesign Vendra.**
 
 Do not stop after writing documentation. Actually implement, run, and verify the required changes wherever the environment permits.
 

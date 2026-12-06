@@ -6,11 +6,13 @@ import ProductFormModal from '@/components/ProductFormModal.vue'
 import StockAdjustModal from '@/components/StockAdjustModal.vue'
 import { productsApi } from '@/api/products'
 import { usersApi, type UserSummary } from '@/api/users'
+import { useI18n } from '@/i18n'
 import { useProductsStore } from '@/stores/products'
 import type { Product } from '@/types'
 import type { ProductForm } from '@/validation'
 
 const productsStore = useProductsStore()
+const { t } = useI18n()
 const { products, stockMovements, status: productsStatus, error: productsError } = storeToRefs(productsStore)
 const users = ref<UserSummary[]>([])
 const usersStatus = ref<'loading' | 'success' | 'error'>('loading')
@@ -38,7 +40,7 @@ async function loadUsers() {
     usersStatus.value = 'success'
   } catch (error) {
     usersStatus.value = 'error'
-    usersError.value = error instanceof Error ? error.message : 'Could not load users.'
+    usersError.value = error instanceof Error ? error.message : t('Could not load users.')
   }
 }
 
@@ -55,10 +57,10 @@ async function createCashier(data: { name: string; email: string; password: stri
     await loadUsers()
     showCashierForm.value = false
     notice.value = usersStatus.value === 'success'
-      ? 'Cashier account created.'
-      : 'Cashier account created; refresh the user list to verify it.'
+      ? t('Cashier account created.')
+      : t('Cashier account created; refresh the user list to verify it.')
   } catch (error) {
-    userFormError.value = error instanceof Error ? error.message : 'Could not create cashier account.'
+    userFormError.value = error instanceof Error ? error.message : t('Could not create cashier account.')
   } finally {
     savingUser.value = false
   }
@@ -70,9 +72,9 @@ async function toggleUser(user: UserSummary) {
   try {
     const updated = await usersApi.setActive(user.id, !user.active)
     users.value = users.value.map((item) => item.id === updated.id ? updated : item)
-    notice.value = updated.active ? `${updated.name} activated.` : `${updated.name} deactivated.`
+    notice.value = `${updated.name} ${t(updated.active ? 'activated.' : 'deactivated.')}`
   } catch (error) {
-    usersError.value = error instanceof Error ? error.message : 'Could not update cashier status.'
+    usersError.value = error instanceof Error ? error.message : t('Could not update cashier status.')
   } finally {
     userActionId.value = null
   }
@@ -87,7 +89,7 @@ async function createProduct(data: ProductForm) {
     showProductForm.value = false
     notice.value = 'Product created.'
   } catch (error) {
-    productFormError.value = error instanceof Error ? error.message : 'Could not create product.'
+    productFormError.value = error instanceof Error ? error.message : t('Could not create product.')
   } finally {
     savingProduct.value = false
   }
@@ -105,7 +107,7 @@ async function saveStock(payload: { change: number; reason: string }) {
     }
     adjustingProductId.value = ''
     showStockForm.value = false
-    notice.value = result.warning ?? 'Stock adjusted and movement history updated.'
+    notice.value = result.warning ?? t('Stock adjusted and movement history updated.')
   } finally {
     savingStock.value = false
   }
@@ -115,8 +117,8 @@ async function saveStock(payload: { change: number; reason: string }) {
 <template>
   <section class="admin-page">
     <header class="mb-4">
-      <h1 class="page-title mb-1">Admin</h1>
-      <p class="text-muted mb-0">Manage your business users, products, and stock.</p>
+      <h1 class="page-title mb-1">{{ t('Admin') }}</h1>
+      <p class="text-muted mb-0">{{ t('Manage your business users, products, and stock.') }}</p>
     </header>
 
     <div v-if="notice" class="alert alert-success py-2" role="status">{{ notice }}</div>
@@ -125,31 +127,31 @@ async function saveStock(payload: { change: number; reason: string }) {
       <div class="card-body">
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
           <div>
-            <h2 id="users-heading" class="section-title mb-1">Cashier accounts</h2>
-            <p class="text-muted small mb-0">Only owners can create and manage staff accounts.</p>
+            <h2 id="users-heading" class="section-title mb-1">{{ t('Cashier accounts') }}</h2>
+            <p class="text-muted small mb-0">{{ t('Only owners can create and manage staff accounts.') }}</p>
           </div>
           <button class="btn btn-primary" type="button" @click="userFormError = null; showCashierForm = true">
-            + Create cashier
+            + {{ t('Create cashier') }}
           </button>
         </div>
 
-        <p v-if="usersStatus === 'loading'" class="text-muted mb-0" role="status">Loading users...</p>
+        <p v-if="usersStatus === 'loading'" class="text-muted mb-0" role="status">{{ t('Loading users...') }}</p>
         <div v-else-if="usersStatus === 'error'" class="alert alert-danger mb-0" role="alert">
           {{ usersError }}
-          <button class="btn btn-sm btn-outline-danger ms-2" type="button" @click="loadUsers">Retry</button>
+          <button class="btn btn-sm btn-outline-danger ms-2" type="button" @click="loadUsers">{{ t('Retry') }}</button>
         </div>
-        <div v-else-if="users.length === 0" class="text-muted py-2">No users found.</div>
+        <div v-else-if="users.length === 0" class="text-muted py-2">{{ t('No users found.') }}</div>
         <div v-else class="table-responsive">
           <table class="table align-middle mb-0">
             <thead>
-              <tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+              <tr><th scope="col">{{ t('Name') }}</th><th scope="col">{{ t('Email') }}</th><th scope="col">{{ t('Role') }}</th><th scope="col">{{ t('Status') }}</th><th scope="col"><span class="visually-hidden">{{ t('Actions') }}</span></th></tr>
             </thead>
             <tbody>
               <tr v-for="user in users" :key="user.id">
                 <td>{{ user.name }}</td>
                 <td>{{ user.email }}</td>
                 <td>{{ user.role }}</td>
-                <td><span :class="user.active ? 'badge text-bg-success' : 'badge text-bg-secondary'">{{ user.active ? 'Active' : 'Inactive' }}</span></td>
+                <td><span :class="user.active ? 'badge text-bg-success' : 'badge text-bg-secondary'">{{ user.active ? t('Active') : t('Inactive') }}</span></td>
                 <td class="text-end">
                   <button
                     v-if="user.role === 'CASHIER'"
@@ -159,9 +161,9 @@ async function saveStock(payload: { change: number; reason: string }) {
                     :disabled="userActionId === user.id"
                     @click="toggleUser(user)"
                   >
-                    {{ userActionId === user.id ? 'Saving...' : user.active ? 'Deactivate' : 'Activate' }}
+                    {{ userActionId === user.id ? t('Saving...') : user.active ? t('Deactivate') : t('Activate') }}
                   </button>
-                  <span v-else class="small text-muted">Owner</span>
+                  <span v-else class="small text-muted">{{ t('Owner') }}</span>
                 </td>
               </tr>
             </tbody>
@@ -175,31 +177,31 @@ async function saveStock(payload: { change: number; reason: string }) {
       <div class="card-body">
         <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
           <div>
-            <h2 id="products-heading" class="section-title mb-1">Products</h2>
-            <p class="text-muted small mb-0">Create inventory items for your business.</p>
+            <h2 id="products-heading" class="section-title mb-1">{{ t('Products') }}</h2>
+            <p class="text-muted small mb-0">{{ t('Create inventory items for your business.') }}</p>
           </div>
           <button class="btn btn-primary" type="button" @click="productFormError = null; showProductForm = true">
-            + Create product
+            + {{ t('Create product') }}
           </button>
         </div>
-        <p v-if="productsStatus === 'loading'" class="text-muted mb-0" role="status">Loading products...</p>
+        <p v-if="productsStatus === 'loading'" class="text-muted mb-0" role="status">{{ t('Loading products...') }}</p>
         <div v-else-if="productsStatus === 'error'" class="alert alert-danger mb-0" role="alert">
           {{ productsError }}
-          <button class="btn btn-sm btn-outline-danger ms-2" type="button" @click="productsStore.fetchAll()">Retry</button>
+          <button class="btn btn-sm btn-outline-danger ms-2" type="button" @click="productsStore.fetchAll()">{{ t('Retry') }}</button>
         </div>
-        <p v-else class="text-muted mb-0">{{ products.length }} products loaded from the API.</p>
+        <p v-else class="text-muted mb-0">{{ products.length }} {{ t('products loaded from the API.') }}</p>
       </div>
     </section>
 
     <section class="card border-0 shadow-sm" aria-labelledby="stock-heading">
       <div class="card-body">
-        <h2 id="stock-heading" class="section-title mb-1">Stock adjustment</h2>
-        <p class="text-muted small mb-3">Adjustments update inventory and record a stock movement atomically.</p>
+        <h2 id="stock-heading" class="section-title mb-1">{{ t('Stock adjustment') }}</h2>
+        <p class="text-muted small mb-3">{{ t('Adjustments update inventory and record a stock movement atomically.') }}</p>
         <div class="row g-2 align-items-end">
           <div class="col-12 col-md-8">
-            <label for="stock-product" class="form-label">Product</label>
+            <label for="stock-product" class="form-label">{{ t('Product') }}</label>
             <select id="stock-product" v-model="adjustingProductId" class="form-select">
-              <option value="">Select a product</option>
+              <option value="">{{ t('Select a product') }}</option>
               <option v-for="product in activeProducts" :key="product.id" :value="product.id">
                 {{ product.name }} · {{ product.stockQuantity }} in stock
               </option>
@@ -212,21 +214,21 @@ async function saveStock(payload: { change: number; reason: string }) {
               :disabled="!selectedProduct"
               @click="stockFormError = null; showStockForm = true"
             >
-              Enter adjustment
+              {{ t('Enter adjustment') }}
             </button>
           </div>
         </div>
         <div v-if="stockMovements.length" class="mt-4">
-          <h3 class="h6">Recent stock movement history</h3>
+          <h3 class="h6">{{ t('Recent stock movement history') }}</h3>
           <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
               <thead>
-                <tr><th scope="col">Product</th><th scope="col">Type</th><th scope="col">Change</th><th scope="col">Reason</th><th scope="col">Date</th></tr>
+                <tr><th scope="col">{{ t('Product') }}</th><th scope="col">{{ t('Type') }}</th><th scope="col">{{ t('Change') }}</th><th scope="col">{{ t('Reason') }}</th><th scope="col">{{ t('Date') }}</th></tr>
               </thead>
               <tbody>
                 <tr v-for="movement in stockMovements.slice(0, 8)" :key="movement.id">
                   <td>{{ products.find((product) => product.id === movement.productId)?.name ?? movement.productId }}</td>
-                  <td>{{ movement.movementType }}</td>
+                  <td>{{ t(movement.movementType) }}</td>
                   <td :class="movement.quantityChange > 0 ? 'text-success' : 'text-danger'">
                     {{ movement.quantityChange > 0 ? '+' : '' }}{{ movement.quantityChange }}
                   </td>

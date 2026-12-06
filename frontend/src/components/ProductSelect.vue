@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Product } from '@/types'
+import { useI18n } from '@/i18n'
 
 const emit = defineEmits<{ add: [productId: string] }>()
+const { t } = useI18n()
 
 const { products } = defineProps<{ products: Product[] }>()
 const search = ref('')
@@ -16,7 +18,7 @@ const filteredProducts = computed(() => products.filter((p) =>
     <input
       v-model="search"
       class="form-control mb-1"
-      placeholder="⌕  Search or select a product..."
+      :placeholder="`⌕  ${t('Search or select a product...')}`"
     />
 
     <div
@@ -27,7 +29,7 @@ const filteredProducts = computed(() => products.filter((p) =>
       <div class="pe-2">
         <strong class="d-block text-dark" style="font-size: 13px">{{ product.name }}</strong>
         <small class="text-muted d-block" style="font-size: 11px">
-          ${{ product.sellingPrice.toFixed(2) }} · {{ product.stockQuantity }} in stock
+          ${{ product.sellingPrice.toFixed(2) }} · {{ product.stockQuantity }} {{ t('in stock') }}
         </small>
       </div>
       <button
@@ -35,11 +37,11 @@ const filteredProducts = computed(() => products.filter((p) =>
         class="btn btn-primary btn-sm flex-shrink-0 py-1 px-3"
         :disabled="product.stockQuantity === 0"
         @click="emit('add', product.id)"
-      >＋ Add</button>
+      >＋ {{ t('Add') }}</button>
     </div>
 
     <p v-if="filteredProducts.length === 0" class="text-muted small mb-0 py-2">
-      No available products found.
+      {{ t('No available products found.') }}
     </p>
   </div>
 </template>

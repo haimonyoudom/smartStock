@@ -2,9 +2,11 @@
 import { ref } from 'vue'
 import type { Product } from '@/types'
 import LowStockBadge from './LowStockBadge.vue'
+import { useI18n } from '@/i18n'
 
 defineProps<{ product: Product; canManage: boolean }>()
 const emit = defineEmits<{ edit: []; adjust: []; history: [] }>()
+const { t } = useI18n()
 
 const isMenuOpen = ref(false)
 
@@ -25,7 +27,7 @@ function handleAction(action: 'edit' | 'adjust' | 'history') {
     <!-- Product -->
     <td style="min-width: 130px">
       <strong class="d-block text-dark" style="font-size: 13px">{{ product.name }}</strong>
-      <span v-if="!product.active" class="badge bg-secondary-subtle text-secondary" style="font-size: 10px">inactive</span>
+      <span v-if="!product.active" class="badge bg-secondary-subtle text-secondary" style="font-size: 10px">{{ t('inactive') }}</span>
     </td>
 
     <!-- SKU (Hidden on mobile < 768px) -->
@@ -60,20 +62,20 @@ function handleAction(action: 'edit' | 'adjust' | 'history') {
             class="btn btn-link btn-sm p-0 text-primary"
             style="font-size: 12px"
             @click="emit('edit')"
-          >Edit</button>
+          >{{ t('Edit') }}</button>
           <button
             type="button"
             class="btn btn-link btn-sm p-0 text-primary"
             style="font-size: 12px"
             @click="emit('adjust')"
-          >Adjust</button>
+          >{{ t('Adjust') }}</button>
         </template>
         <button
           type="button"
           class="btn btn-link btn-sm p-0 text-primary"
           style="font-size: 12px"
           @click="emit('history')"
-        >History</button>
+        >{{ t('History') }}</button>
       </div>
 
       <!-- Mobile Three-Dot Action Menu (< 768px) -->
@@ -81,7 +83,7 @@ function handleAction(action: 'edit' | 'adjust' | 'history') {
         <button
           type="button"
           class="btn btn-light btn-sm action-dots-btn"
-          aria-label="Actions menu"
+          :aria-label="t('Actions menu')"
           :aria-expanded="isMenuOpen"
           @click.stop="toggleMenu"
         >
@@ -100,7 +102,7 @@ function handleAction(action: 'edit' | 'adjust' | 'history') {
             type="button"
             @click="handleAction('edit')"
           >
-            <span>✏️</span> Edit
+            <span>✏️</span> {{ t('Edit') }}
           </button>
           <button
             v-if="canManage"
@@ -108,14 +110,14 @@ function handleAction(action: 'edit' | 'adjust' | 'history') {
             type="button"
             @click="handleAction('adjust')"
           >
-            <span>⚖️</span> Adjust
+            <span>⚖️</span> {{ t('Adjust') }}
           </button>
           <button
             class="dropdown-item py-2 small d-flex align-items-center gap-2"
             type="button"
             @click="handleAction('history')"
           >
-            <span>🕒</span> History
+            <span>🕒</span> {{ t('History') }}
           </button>
         </div>
 

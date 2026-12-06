@@ -1,6 +1,6 @@
-# Task: Improve SmartStock Mobile Responsiveness
+# Task: Improve Vendra Mobile Responsiveness
 
-I want you to improve the responsive design of my existing SmartStock Vue.js application, especially for mobile devices.
+I want you to improve the responsive design of my existing Vendra Vue.js application, especially for mobile devices.
 
 I will provide a screenshot showing the current mobile layout. Use it as a reference to identify and fix the responsive issues.
 
@@ -69,4 +69,4 @@ Before making changes:
 
 Then implement the improvements.
 
-Do not redesign the entire application. Preserve the existing SmartStock visual identity, colors, typography and functionality. Focus on making the mobile experience feel intentionally designed for smartphones rather than a compressed desktop layout.
+Do not redesign the entire application. Preserve the existing Vendra visual identity, colors, typography and functionality. Focus on making the mobile experience feel intentionally designed for smartphones rather than a compressed desktop layout.

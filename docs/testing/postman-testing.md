@@ -1,4 +1,4 @@
-# SmartStock M2 — Postman Testing Guide
+# Vendra M2 — Postman Testing Guide
 
 This guide covers every endpoint that must work for Milestone 2.  
 Follow the steps **in order** — later tests reuse IDs from earlier responses.

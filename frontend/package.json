@@ -1,6 +1,7 @@
 {
   "name": "frontend",
   "version": "0.0.0",
+  "description": "Vendra - Small Business Inventory & Sales Management",
   "private": true,
   "type": "module",
   "scripts": {

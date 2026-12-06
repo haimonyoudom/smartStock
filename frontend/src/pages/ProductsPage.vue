@@ -10,11 +10,13 @@ import StockAdjustModal from '@/components/StockAdjustModal.vue'
 import { productsApi } from '@/api/products'
 import type { ProductForm } from '@/validation'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from '@/i18n'
 
 const router = useRouter()
 const route = useRoute()
 
 const auth = useAuthStore()
+const { t } = useI18n()
 const productsStore = useProductsStore()
 const { products, status, error } = storeToRefs(productsStore)
 
@@ -36,6 +38,7 @@ const serverError = ref<string | null>(null)
 
 const adjustingProduct = ref<Product | null>(null)
 const savingStock = ref(false)
+const stockError = ref<string | null>(null)
 
 const takenSkus = computed(() => products.value.map((p) => p.sku.toUpperCase()))
 
@@ -61,7 +64,7 @@ async function onSave(data: ProductForm) {
     productsStore.replace(saved)
     showForm.value = false
   } catch (e) {
-    serverError.value = e instanceof Error ? e.message : 'Could not save the product.'
+    serverError.value = e instanceof Error ? e.message : t('Could not save the product.')
   } finally {
     saving.value = false
   }
@@ -74,13 +77,15 @@ function onAdjust(product: Product) {
 async function onSaveAdjust(payload: { change: number; reason: string }) {
   if (!adjustingProduct.value) return
   savingStock.value = true
+  stockError.value = null
   try {
     const result = await productsStore.adjustStock(adjustingProduct.value.id, payload.change, payload.reason)
     if (result.ok) {
       adjustingProduct.value = null
-      message.value = result.warning ?? 'Stock adjustment saved.'
+      message.value = result.warning ?? t('Stock adjustment saved.')
     } else {
       message.value = result.error
+      stockError.value = result.error
     }
   } finally {
     savingStock.value = false
@@ -95,21 +100,21 @@ function onHistory(product: Product) {
 <template>
   <section style="max-width: 1000px">
     <div v-if="route.query.denied" class="alert alert-danger py-2 mb-3" role="alert">
-      Only the owner can open that page.
+      {{ t('Only the owner can open that page.') }}
     </div>
 
-    <h1 class="page-title mb-1" style="color: #172b4d">Products</h1>
+    <h1 class="page-title mb-1" style="color: #172b4d">{{ t('Products') }}</h1>
     <p class="text-muted mb-3 mb-md-4 small">
-      Manage your store with a clear, simple workflow.
+      {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
 
     <!-- Overview card -->
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-3">
         <div>
-          <h2 class="mb-1" style="font-size: 16px; color: #172b4d">Inventory overview</h2>
+          <h2 class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Inventory overview') }}</h2>
           <p class="mb-0 text-muted" style="font-size: 12px">
-            Keep product details and stock levels up to date.
+            {{ t('Keep product details and stock levels up to date.') }}
           </p>
         </div>
 
@@ -118,7 +123,7 @@ function onHistory(product: Product) {
           <input
             v-model="search"
             class="form-control"
-            placeholder="⌕  Search products"
+            :placeholder="`⌕  ${t('Search products')}`"
             style="min-width: 180px"
           />
           <button
@@ -127,7 +132,7 @@ function onHistory(product: Product) {
             type="button"
             @click="openAdd"
           >
-            ＋ Add Product
+            ＋ {{ t('Add Product') }}
           </button>
         </div>
       </div>
@@ -149,31 +154,31 @@ function onHistory(product: Product) {
       v-if="adjustingProduct"
       :product="adjustingProduct"
       :pending="savingStock"
-      :server-error="message && !message.includes('saved') ? message : null"
+      :server-error="stockError"
       @save="onSaveAdjust"
-      @cancel="adjustingProduct = null; message = ''"
+      @cancel="adjustingProduct = null; message = ''; stockError = null"
     />
 
     <!-- Products table card -->
     <div class="card border-0 shadow-sm">
       <div class="card-body pb-0">
         <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-          <h2 class="mb-0" style="font-size: 16px; color: #172b4d">Products</h2>
-          <span class="text-muted" style="font-size: 12px">{{ filteredProducts.length }} products</span>
+          <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Products') }}</h2>
+          <span class="text-muted" style="font-size: 12px">{{ filteredProducts.length }} {{ t('products') }}</span>
         </div>
       </div>
 
-      <p v-if="status === 'loading'" class="text-muted px-4 pb-3">Loading...</p>
+      <p v-if="status === 'loading'" class="text-muted px-4 pb-3">{{ t('Loading...') }}</p>
 
       <div v-else-if="status === 'error'" class="px-4 pb-3">
         <p class="text-danger mb-2">{{ error }}</p>
         <button class="btn btn-sm btn-outline-secondary" type="button" @click="productsStore.fetchAll()">
-          Try again
+          {{ t('Try again') }}
         </button>
       </div>
 
       <p v-else-if="status === 'success' && products.length === 0" class="text-muted px-4 pb-3">
-        No products yet. Add your first one.
+        {{ t('No products yet. Add your first one.') }}
       </p>
 
       <ProductTable

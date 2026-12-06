@@ -1,4 +1,4 @@
-# SmartStock database ERD
+# Vendra database ERD
 
 This diagram reflects [`api/prisma/schema.prisma`](../api/prisma/schema.prisma).
 `businessId` is present on every tenant-owned record and is used in service

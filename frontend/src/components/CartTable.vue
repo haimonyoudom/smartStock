@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { CartLine } from '@/types'
 import CartRow from './CartRow.vue'
+import { useI18n } from '@/i18n'
 
+const { t } = useI18n()
 defineProps<{
   lines: CartLine[]
 }>()
@@ -17,11 +19,11 @@ const emit = defineEmits<{
     <table class="table table-hover align-middle mb-0 cart-table">
       <thead class="table-light">
         <tr>
-          <th class="text-uppercase text-muted small">Product</th>
-          <th class="text-uppercase text-muted small d-none d-sm-table-cell" style="width: 75px">Price</th>
-          <th class="text-uppercase text-muted small" style="width: 86px">Qty</th>
-          <th class="text-uppercase text-muted small" style="width: 72px">Subtotal</th>
-          <th aria-label="Cancel" style="width: 36px"></th>
+          <th class="text-uppercase text-muted small">{{ t('Product') }}</th>
+          <th class="text-uppercase text-muted small d-none d-sm-table-cell" style="width: 75px">{{ t('Price') }}</th>
+          <th class="text-uppercase text-muted small" style="width: 86px">{{ t('Qty') }}</th>
+          <th class="text-uppercase text-muted small" style="width: 72px">{{ t('Subtotal') }}</th>
+          <th :aria-label="t('Cancel')" style="width: 36px"></th>
         </tr>
       </thead>
 
@@ -36,7 +38,7 @@ const emit = defineEmits<{
 
         <tr v-if="lines.length === 0">
           <td colspan="5" class="text-center text-muted py-4 small">
-            Your cart is empty. Choose a product to begin a sale.
+            {{ t('Your cart is empty. Choose a product to begin a sale.') }}
           </td>
         </tr>
       </tbody>

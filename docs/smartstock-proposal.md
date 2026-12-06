@@ -1,4 +1,4 @@
-# SmartStock — Small Business Inventory & Sales Management System
+# Vendra — Small Business Inventory & Sales Management System
 
 ## Problem
 

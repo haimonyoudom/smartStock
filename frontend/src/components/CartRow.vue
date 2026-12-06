@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { CartLine } from '@/types'
 import QuantityStepper from './QuantityStepper.vue'
+import { useI18n } from '@/i18n'
 
+const { t } = useI18n()
 defineProps<{ line: CartLine }>()
 const emit = defineEmits<{ 'update-quantity': [quantity: number]; remove: [] }>()
 </script>
@@ -15,7 +17,7 @@ const emit = defineEmits<{ 'update-quantity': [quantity: number]; remove: [] }>(
       </strong>
       <!-- Unit price under name on mobile (< 576px) -->
       <small class="text-muted d-sm-none" style="font-size: 11px">
-        ${{ line.unitPrice.toFixed(2) }} ea
+        ${{ line.unitPrice.toFixed(2) }} {{ t('ea') }}
       </small>
     </td>
 
@@ -43,8 +45,8 @@ const emit = defineEmits<{ 'update-quantity': [quantity: number]; remove: [] }>(
       <button
         type="button"
         class="btn btn-sm btn-outline-danger cancel-btn"
-        title="Remove product from cart"
-        aria-label="Remove product"
+        :title="t('Remove product from cart')"
+        :aria-label="t('Remove product')"
         @click="emit('remove')"
       >
         ✕

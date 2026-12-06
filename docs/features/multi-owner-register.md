@@ -1,9 +1,9 @@
 
-# SmartStock — Multi-Tenant Database and Authentication Implementation
+# Vendra — Multi-Tenant Database and Authentication Implementation
 
 ## 1. Project Context
 
-I am developing SmartStock, a small-business inventory and sales management application.
+I am developing Vendra, a small-business inventory and sales management application.
 
 Current technology stack:
 
@@ -28,11 +28,11 @@ Current technology stack:
 - `api/`
 - `docs/`
 
-I want to evolve SmartStock from a single-shop inventory application into a **multi-tenant platform (SaaS)** where multiple independent small businesses can register and use the same application.
+I want to evolve Vendra from a single-shop inventory application into a **multi-tenant platform (SaaS)** where multiple independent small businesses can register and use the same application.
 
 ### My confirmed business decisions
 
-1. Multiple businesses use one SmartStock platform.
+1. Multiple businesses use one Vendra platform.
 2. Only business owners can register publicly.
 3. Each registered owner automatically receives a new business.
 4. Owners can create or manage employee/cashier accounts.
@@ -640,7 +640,7 @@ If an important decision is unclear, ask me before making a potentially destruct
 
 ## 12. Expected Final Result
 
-SmartStock should support:
+Vendra should support:
 
 - Multiple businesses using one application.
 - Public owner registration.
@@ -654,6 +654,6 @@ SmartStock should support:
 - Persistent database storage.
 - Existing inventory and sales functionality.
 
-The existing SmartStock application should remain recognizable and functional after the migration.
+The existing Vendra application should remain recognizable and functional after the migration.
 
 **Start with Phase 1 only. Inspect the actual source code and present your findings, proposed database design, dependencies, migration strategy, and implementation plan. Do not modify files until I approve the plan.**

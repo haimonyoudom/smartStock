@@ -1,6 +1,8 @@
-# SmartStock
+# Vendra
 
-SmartStock is a multi-tenant inventory and sales application built with a Vue 3 frontend (`frontend/`) and a NestJS + Prisma + PostgreSQL backend (`api/`).
+Vendra is a small business inventory and sales management system built with a Vue 3 frontend (`frontend/`) and a NestJS + Prisma + PostgreSQL backend (`api/`). Manage your products, track sales, and monitor your stock in one place.
+
+The frontend supports English and Khmer using the EN/KH language switch; your choice is saved in this browser.
 
 ## Prerequisites
 

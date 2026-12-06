@@ -1,7 +1,7 @@
 
-# SmartStock — Restrict Cashier Sales Visibility
+# Vendra — Restrict Cashier Sales Visibility
 
-I want to improve sales authorization in my existing SmartStock application.
+I want to improve sales authorization in my existing Vendra application.
 
 ## Business requirements
 

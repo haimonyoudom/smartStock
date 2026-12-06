@@ -8,8 +8,10 @@ import CartTable from '@/components/CartTable.vue'
 import SaleSummary from '@/components/SaleSummary.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import type { CartItem, CartLine } from '@/types'
+import { useI18n } from '@/i18n'
 
 const productsStore = useProductsStore()
+const { t } = useI18n()
 const salesStore = useSalesStore()
 const { status: productsStatus, error: productsError } = storeToRefs(productsStore)
 
@@ -49,12 +51,12 @@ function onAdd(productId: string) {
   )
 
   if (!product || !product.active) {
-    errorMessage.value = 'This product is unavailable.'
+    errorMessage.value = t('This product is unavailable.')
     return
   }
 
   if (product.stockQuantity <= 0) {
-    errorMessage.value = `${product.name} is out of stock.`
+    errorMessage.value = `${product.name} ${t('is out of stock.')}`
     return
   }
 
@@ -67,7 +69,7 @@ function onAdd(productId: string) {
       existing.quantity += 1
     } else {
       errorMessage.value =
-        `Not enough stock: ${product.name} (${product.stockQuantity} left)`
+        `${t('Not enough stock')}: ${product.name} (${product.stockQuantity} ${t('left')})`
     }
   } else {
     cart.value.push({
@@ -94,7 +96,7 @@ async function onComplete() {
   if (result.ok) {
     cart.value = []
     errorMessage.value = null
-    successMessage.value = `Sale #${result.sale.saleNumber} saved. Total $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
+    successMessage.value = `${t('Sale')} #${result.sale.saleNumber} ${t('saved.')} ${t('Total')} $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
   } else {
     successMessage.value = null
     errorMessage.value = result.error
@@ -104,9 +106,9 @@ async function onComplete() {
 
 <template>
   <section class="w-100" style="max-width: 1100px">
-    <h1 class="page-title mb-1" style="color: #172b4d">New Sale</h1>
+    <h1 class="page-title mb-1" style="color: #172b4d">{{ t('New Sale') }}</h1>
     <p class="text-muted mb-3 small">
-      Manage your store with a clear, simple workflow.
+      {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
     <ErrorBanner :message="errorMessage" />
     <div v-if="successMessage" class="alert alert-success py-2 mb-3 small" role="alert">
@@ -118,14 +120,14 @@ async function onComplete() {
       <div class="col-12 col-md-5">
         <div class="card border-0 shadow-sm h-100">
           <div class="card-body p-3 p-md-4">
-            <h2 class="mb-1" style="font-size: 16px; color: #172b4d">Add products to sale</h2>
-            <p class="text-muted small mb-3">Search and add available products to the cart.</p>
+            <h2 class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Add products to sale') }}</h2>
+            <p class="text-muted small mb-3">{{ t('Search and add available products to the cart.') }}</p>
 
-            <p v-if="productsStatus === 'loading'" class="text-muted small">Loading products...</p>
+            <p v-if="productsStatus === 'loading'" class="text-muted small">{{ t('Loading products...') }}</p>
             <div v-else-if="productsStatus === 'error'">
               <ErrorBanner :message="productsError" />
               <button class="btn btn-sm btn-outline-secondary mt-2" type="button" @click="productsStore.fetchAll()">
-                Try again
+                {{ t('Try again') }}
               </button>
             </div>
             <ProductSelect
@@ -141,11 +143,11 @@ async function onComplete() {
       <div class="col-12 col-md-7">
         <div class="card border-0 shadow-sm">
           <div class="card-body p-2 p-sm-3 p-md-4">
-            <h2 class="mb-2 mb-sm-3 px-1" style="font-size: 16px; color: #172b4d">Current sale</h2>
+            <h2 class="mb-2 mb-sm-3 px-1" style="font-size: 16px; color: #172b4d">{{ t('Current sale') }}</h2>
             <CartTable :lines="cartLines" @update-quantity="onUpdateQuantity" @remove="onRemove" />
             <SaleSummary :total="total" :can-complete="cart.length > 0 && !saving" @complete="onComplete" />
             <p class="text-muted small text-center mt-2 mb-0" style="font-size: 11px">
-              {{ saving ? 'Saving stock changes...' : 'Stock updates after successful checkout.' }}
+              {{ saving ? t('Saving stock changes...') : t('Stock updates after successful checkout.') }}
             </p>
           </div>
         </div>

@@ -2,12 +2,16 @@
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { Role } from '@/types'
+import LanguageSwitch from '@/components/LanguageSwitch.vue'
+import LogoPlaceholder from '@/components/LogoPlaceholder.vue'
+import { useI18n } from '@/i18n'
 
 defineProps<{ userName: string; role: Role; businessName?: string }>()
 const emit = defineEmits<{ logout: [] }>()
 
 const route = useRoute()
 const isMenuOpen = ref(false)
+const { t } = useI18n()
 
 function toggleMenu() {
   isMenuOpen.value = !isMenuOpen.value
@@ -27,10 +31,10 @@ watch(() => route.path, () => {
   <!-- Mobile Header (Visible on < 992px) -->
   <header class="mobile-navbar d-lg-none">
     <div class="d-flex align-items-center gap-2">
-      <span class="brand-mark">◇</span>
+      <LogoPlaceholder inverted />
       <div>
-        <strong class="d-block text-white" style="font-size: 15px; line-height: 1.1">SmartStock</strong>
-        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 9px; max-width: 130px">{{ businessName ?? 'Inventory &amp; Sales' }}</small>
+        <strong class="d-block text-white" style="font-size: 15px; line-height: 1.1">Vendra</strong>
+        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 9px; max-width: 130px">{{ businessName ?? t('Inventory & Sales') }}</small>
       </div>
     </div>
 
@@ -38,7 +42,7 @@ watch(() => route.path, () => {
       <!-- Account Badge -->
       <div class="d-flex align-items-center gap-1">
         <span class="avatar-sm">{{ userName.charAt(0) }}</span>
-        <span class="badge rounded-pill bg-primary" style="font-size: 10px">{{ role }}</span>
+        <span class="badge rounded-pill bg-primary" style="font-size: 10px">{{ t(role) }}</span>
       </div>
 
       <!-- Hamburger Button -->
@@ -46,7 +50,7 @@ watch(() => route.path, () => {
         type="button"
         class="hamburger-btn"
         :class="{ active: isMenuOpen }"
-        aria-label="Toggle navigation"
+        :aria-label="t('Toggle navigation')"
         :aria-expanded="isMenuOpen"
         @click="toggleMenu"
       >
@@ -66,27 +70,28 @@ watch(() => route.path, () => {
 
   <transition name="slide-down">
     <div v-if="isMenuOpen" class="mobile-collapse-menu d-lg-none shadow-lg">
+      <div class="mb-3"><LanguageSwitch /></div>
       <nav class="d-flex flex-column gap-1">
         <RouterLink
           to="/"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> Landing page
+          <span>○</span> {{ t('Landing page') }}
         </RouterLink>
         <RouterLink
           to="/products"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>●</span> Products
+          <span>●</span> {{ t('Products') }}
         </RouterLink>
         <RouterLink
           to="/new-sale"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> New Sale
+          <span>○</span> {{ t('New Sale') }}
         </RouterLink>
         <RouterLink
           v-if="role === 'OWNER'"
@@ -94,7 +99,7 @@ watch(() => route.path, () => {
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> Admin
+          <span>○</span> {{ t('Admin') }}
         </RouterLink>
         <RouterLink
           v-if="role === 'OWNER'"
@@ -102,14 +107,14 @@ watch(() => route.path, () => {
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> Alerts
+          <span>○</span> {{ t('Alerts') }}
         </RouterLink>
         <RouterLink
           to="/sales"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> Sales
+          <span>○</span> {{ t('Sales') }}
         </RouterLink>
       </nav>
 
@@ -121,14 +126,14 @@ watch(() => route.path, () => {
           class="sidebar-link btn btn-link nav-link w-100 text-start"
           @click="closeMenu"
         >
-          ⚙ &nbsp; Settings
+          ⚙ &nbsp; {{ t('Settings') }}
         </button>
         <button
           type="button"
           class="sidebar-link btn btn-link nav-link w-100 text-start text-danger"
           @click="emit('logout'); closeMenu()"
         >
-          🚪 &nbsp; Log out
+          🚪 &nbsp; {{ t('Log out') }}
         </button>
       </div>
     </div>
@@ -138,51 +143,52 @@ watch(() => route.path, () => {
   <aside class="sidebar d-none d-lg-flex">
     <!-- Brand -->
     <div class="sidebar-brand d-flex align-items-center gap-2 px-3 py-3">
-      <span class="brand-mark">◇</span>
+      <LogoPlaceholder inverted />
       <div>
-        <strong class="d-block text-white" style="font-size: 17px">SmartStock</strong>
-        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 10px; max-width: 130px">{{ businessName ?? 'Inventory &amp; Sales' }}</small>
+        <strong class="d-block text-white" style="font-size: 17px">Vendra</strong>
+        <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 10px; max-width: 130px">{{ businessName ?? t('Inventory & Sales') }}</small>
       </div>
     </div>
 
     <!-- Nav links -->
     <nav class="d-flex flex-column gap-1 px-2 mt-4 flex-grow-1">
       <RouterLink to="/" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>○</span> Landing page
+        <span>○</span> {{ t('Landing page') }}
       </RouterLink>
       <RouterLink to="/products" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>●</span> Products
+        <span>●</span> {{ t('Products') }}
       </RouterLink>
       <RouterLink to="/new-sale" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>○</span> New Sale
+        <span>○</span> {{ t('New Sale') }}
       </RouterLink>
       <RouterLink
         v-if="role === 'OWNER'"
         to="/admin"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> Admin
+        <span>○</span> {{ t('Admin') }}
       </RouterLink>
       <RouterLink
         v-if="role === 'OWNER'"
         to="/alerts"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> Alerts
+        <span>○</span> {{ t('Alerts') }}
       </RouterLink>
       <RouterLink
         to="/sales"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> Sales
+        <span>○</span> {{ t('Sales') }}
       </RouterLink>
     </nav>
 
     <hr class="sidebar-divider mx-3" />
 
     <div class="px-2 pb-3">
+      <div class="px-3 pb-2"><LanguageSwitch /></div>
       <button type="button" class="sidebar-link btn btn-link nav-link w-100 text-start">
-        ⚙ &nbsp; Settings
+        ⚙ &nbsp; {{ t('Settings') }}
       </button>
       <button
         type="button"
@@ -190,7 +196,7 @@ watch(() => route.path, () => {
         style="color: #b7c8e5"
         @click="emit('logout')"
       >
-        Log out
+        {{ t('Log out') }}
       </button>
     </div>
   </aside>

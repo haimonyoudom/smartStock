@@ -3,10 +3,12 @@ import { watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useI18n } from '@/i18n'
 import router from '@/router'
 
 const auth = useAuthStore()
 const route = useRoute()
+const { t } = useI18n()
 
 watch(() => auth.sessionExpired, async (expired) => {
   if (expired && !route.meta.public) {
@@ -30,7 +32,7 @@ async function logout() {
         <input
           type="text"
           class="form-control"
-          placeholder="⌕   Search products, SKU, or sales..."
+          :placeholder="`⌕   ${t('Search products, SKU, or sales...')}`"
           readonly
         />
       </div>
@@ -42,7 +44,7 @@ async function logout() {
             <small class="text-muted" style="font-size: 11px">{{ auth.currentUser.business.name }}</small>
           </div>
         </div>
-        <span v-if="auth.currentUser" class="badge text-bg-primary">{{ auth.currentUser.role }}</span>
+        <span v-if="auth.currentUser" class="badge text-bg-primary">{{ t(auth.currentUser.role) }}</span>
       </div>
     </header>
 

@@ -1,6 +1,6 @@
-# SmartStock API
+# Vendra API
 
-SmartStock is a multi-tenant inventory and sales API for small businesses.
+Vendra is an inventory and sales management API for small businesses.
 The NestJS backend stores businesses, users, products, sales, sale items, and
 stock movements in PostgreSQL through Prisma. Every protected business query is
 scoped to the authenticated user's `businessId`.

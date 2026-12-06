@@ -1,6 +1,6 @@
-# SmartStock API Contract
+# Vendra API Contract
 
-This contract describes the REST API for SmartStock. IDs are strings, prices
+This contract describes the REST API for Vendra. IDs are strings, prices
 are amounts in USD, and date-time values use ISO 8601 format.
 
 ## 1. Resources and fields

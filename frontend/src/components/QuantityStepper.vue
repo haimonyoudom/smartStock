@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from '@/i18n'
+
 withDefaults(defineProps<{ modelValue: number; min?: number; max?: number }>(), {
   min: 1,
   max: Infinity,
 })
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -12,7 +15,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
       type="button"
       class="stepper-btn"
       :disabled="modelValue <= min"
-      aria-label="Decrease quantity"
+      :aria-label="t('Decrease quantity')"
       @click="emit('update:modelValue', modelValue - 1)"
     >-</button>
     <span class="stepper-value">{{ modelValue }}</span>
@@ -20,7 +23,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
       type="button"
       class="stepper-btn"
       :disabled="modelValue >= max"
-      aria-label="Increase quantity"
+      :aria-label="t('Increase quantity')"
       @click="emit('update:modelValue', modelValue + 1)"
     >+</button>
   </div>

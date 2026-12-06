@@ -4,8 +4,10 @@ import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { useAuthStore } from '@/stores/auth'
 import type { Product, Sale } from '@/types'
+import { locale, useI18n } from '@/i18n'
 
 const auth = useAuthStore()
+const { t } = useI18n()
 const sales = ref<Sale[]>([])
 const products = ref<Product[]>([])
 const status = ref<'loading' | 'success' | 'error'>('loading')
@@ -56,7 +58,7 @@ async function loadSales() {
     products.value = productRecords
     status.value = 'success'
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Could not load sales.'
+    error.value = e instanceof Error ? e.message : t('Could not load sales.')
     status.value = 'error'
   }
 }
@@ -77,7 +79,7 @@ function money(n: number) {
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleString('en-US', {
+  return new Date(iso).toLocaleString(locale.value === 'kh' ? 'km-KH' : 'en-US', {
     month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
   })
 }
@@ -87,7 +89,7 @@ function receipt(sale: Sale) {
 }
 
 function productName(productId: string) {
-  return products.value.find((product) => product.id === productId)?.name ?? 'Unknown product'
+  return products.value.find((product) => product.id === productId)?.name ?? t('Unknown product')
 }
 
 onMounted(loadSales)
@@ -95,40 +97,40 @@ onMounted(loadSales)
 
 <template>
   <section class="sales-page">
-    <h1 class="page-title mb-1" style="color: #172b4d">Sales</h1>
-    <p class="text-muted mb-3 mb-md-4 small">Manage your store with a clear, simple workflow.</p>
+    <h1 class="page-title mb-1" style="color: #172b4d">{{ t('Sales') }}</h1>
+    <p class="text-muted mb-3 mb-md-4 small">{{ t('Manage your store with a clear, simple workflow.') }}</p>
 
     <!-- Filter sales -->
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div>
-          <h2 class="mb-1" style="font-size: 16px; color: #172b4d">Filter sales</h2>
-          <p class="mb-0 text-muted" style="font-size: 12px">Choose a date range to review transactions.</p>
+          <h2 class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Filter sales') }}</h2>
+          <p class="mb-0 text-muted" style="font-size: 12px">{{ t('Choose a date range to review transactions.') }}</p>
         </div>
         <form class="row g-2 align-items-end" @submit.prevent="applyFilters">
           <div class="col-6 col-sm-auto">
-            <label for="sales-from" class="form-label text-muted mb-1" style="font-size: 11px">FROM</label>
+            <label for="sales-from" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('FROM') }}</label>
             <input id="sales-from" v-model="fromDraft" class="form-control" type="date" />
           </div>
           <div class="col-6 col-sm-auto">
-            <label for="sales-to" class="form-label text-muted mb-1" style="font-size: 11px">TO</label>
+            <label for="sales-to" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('TO') }}</label>
             <input id="sales-to" v-model="toDraft" class="form-control" type="date" />
           </div>
           <div class="col-12 col-sm-auto d-flex gap-2">
-            <button class="btn btn-primary flex-fill px-4" type="submit" :disabled="rangeInvalid">Apply</button>
-            <button class="btn btn-outline-secondary" type="button" @click="clearFilters">Clear</button>
+            <button class="btn btn-primary flex-fill px-4" type="submit" :disabled="rangeInvalid">{{ t('Apply') }}</button>
+            <button class="btn btn-outline-secondary" type="button" @click="clearFilters">{{ t('Clear') }}</button>
           </div>
         </form>
       </div>
       <p v-if="rangeInvalid" class="text-danger small px-3 pb-3 mb-0">
-        The “From” date must be on or before the “To” date.
+        {{ t('The “From” date must be on or before the “To” date.') }}
       </p>
     </div>
 
-    <div v-if="status === 'loading'" class="text-muted py-4">Loading sales...</div>
+    <div v-if="status === 'loading'" class="text-muted py-4">{{ t('Loading sales...') }}</div>
     <div v-else-if="status === 'error'" class="alert alert-danger" role="alert">
       <p class="mb-2">{{ error }}</p>
-      <button class="btn btn-sm btn-outline-danger" type="button" @click="loadSales">Try again</button>
+      <button class="btn btn-sm btn-outline-danger" type="button" @click="loadSales">{{ t('Try again') }}</button>
     </div>
 
     <template v-else>
@@ -138,7 +140,7 @@ onMounted(loadSales)
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
               <span class="text-muted small">
-                {{ auth.currentUser?.role === 'OWNER' ? 'Total business revenue' : 'Personal sales total' }}
+                {{ t(auth.currentUser?.role === 'OWNER' ? 'Total business revenue' : 'Personal sales total') }}
               </span>
               <strong class="d-block summary-number">{{ money(totalRevenue) }}</strong>
             </div>
@@ -147,7 +149,7 @@ onMounted(loadSales)
         <div class="col-12 col-sm-6">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
-              <span class="text-muted small">Completed receipts</span>
+              <span class="text-muted small">{{ t('Completed receipts') }}</span>
               <strong class="d-block summary-number">{{ completedSales.length.toLocaleString() }}</strong>
             </div>
           </div>
@@ -158,25 +160,25 @@ onMounted(loadSales)
       <div class="card border-0 shadow-sm">
         <div class="card-body pb-0">
           <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-            <h2 class="mb-0" style="font-size: 16px; color: #172b4d">Sales transactions</h2>
-            <span class="text-muted d-none d-sm-inline" style="font-size: 12px">Select a row to view details</span>
+            <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Sales transactions') }}</h2>
+            <span class="text-muted d-none d-sm-inline" style="font-size: 12px">{{ t('Select a row to view details') }}</span>
           </div>
         </div>
 
         <p v-if="filteredSales.length === 0" class="text-muted px-4 pb-4 mb-0">
-          {{ sales.length === 0 ? 'No sales have been recorded yet.' : 'No sales match the selected date range.' }}
+          {{ t(sales.length === 0 ? 'No sales have been recorded yet.' : 'No sales match the selected date range.') }}
         </p>
 
         <div v-else class="table-responsive">
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th class="text-uppercase text-muted small">Date &amp; time</th>
-                <th class="text-uppercase text-muted small">Receipt</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">Staff ID</th>
-                <th class="text-uppercase text-muted small">Total</th>
-                <th class="text-uppercase text-muted small">Status</th>
-                <th class="text-uppercase text-muted small text-end text-md-start">Details</th>
+                <th class="text-uppercase text-muted small">{{ t('Date & time') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Receipt') }}</th>
+                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Staff ID') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Total') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
+                <th class="text-uppercase text-muted small text-end text-md-start">{{ t('Details') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -189,7 +191,7 @@ onMounted(loadSales)
                 <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
                 <td>
                   <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
-                    {{ sale.status }}
+                    {{ t(sale.status) }}
                   </span>
                 </td>
                 <td class="text-end text-md-start text-nowrap">
@@ -199,7 +201,7 @@ onMounted(loadSales)
                     type="button"
                     @click.stop="selectedId = sale.id"
                   >
-                    View details →
+                    {{ t('View details →') }}
                   </button>
                 </td>
               </tr>
@@ -222,30 +224,30 @@ onMounted(loadSales)
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 480px; width: 92vw">
           <div class="modal-content bg-white shadow-lg border rounded-3 overflow-hidden">
             <div class="modal-header bg-white px-4 py-3">
-              <h5 class="modal-title fw-bold mb-0">Receipt {{ receipt(selectedSale) }}</h5>
-              <button type="button" class="btn-close" aria-label="Close" @click="selectedId = null"></button>
+              <h5 class="modal-title fw-bold mb-0">{{ t('Receipt') }} {{ receipt(selectedSale) }}</h5>
+              <button type="button" class="btn-close" :aria-label="t('Close')" @click="selectedId = null"></button>
             </div>
             <div class="modal-body bg-white p-4">
               <div class="d-flex justify-content-between flex-wrap gap-1 small text-muted mb-3">
                 <span>{{ formatDate(selectedSale.saleDate) }}</span>
-                <span>Staff ID: {{ selectedSale.createdById }}</span>
+                <span>{{ t('Staff ID') }}: {{ selectedSale.createdById }}</span>
               </div>
               <p v-if="selectedSale.items.length === 0" class="text-muted small mb-0">
-                No item details recorded for this sale.
+                {{ t('No item details recorded for this sale.') }}
               </p>
               <table v-else class="table table-sm align-middle mb-0">
                 <thead>
                   <tr class="text-muted small">
-                    <th>Item</th>
-                    <th class="text-center">Qty</th>
-                    <th class="text-end">Subtotal</th>
+                    <th>{{ t('Item') }}</th>
+                    <th class="text-center">{{ t('Qty') }}</th>
+                    <th class="text-end">{{ t('Subtotal') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="item in selectedSale.items" :key="item.id">
                     <td style="font-size: 13px">
                       {{ productName(item.productId) }}
-                      <small class="text-muted d-block">{{ money(item.unitPrice) }} each</small>
+                      <small class="text-muted d-block">{{ money(item.unitPrice) }} {{ t('each') }}</small>
                     </td>
                     <td class="text-center" style="font-size: 13px">{{ item.quantity }}</td>
                     <td class="text-end" style="font-size: 13px">{{ money(item.subtotal) }}</td>
@@ -254,8 +256,8 @@ onMounted(loadSales)
               </table>
             </div>
             <div class="modal-footer bg-white px-4 py-3 justify-content-between">
-              <strong>Total {{ money(selectedSale.totalAmount) }}</strong>
-              <button type="button" class="btn btn-outline-secondary" @click="selectedId = null">Close</button>
+              <strong>{{ t('Total') }} {{ money(selectedSale.totalAmount) }}</strong>
+              <button type="button" class="btn btn-outline-secondary" @click="selectedId = null">{{ t('Close') }}</button>
             </div>
           </div>
         </div>

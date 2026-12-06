@@ -1,9 +1,9 @@
 
-# SmartStock M3 — Complete Authentication & Frontend Integration
+# Vendra M3 — Complete Authentication & Frontend Integration
 
 You are working on my existing project:
 
-**SmartStock — Small Business Inventory & Sales Management System**
+**Vendra — Small Business Inventory & Sales Management System**
 
 Your task is to bring the existing application into compliance with the M3 Integrated Application requirements (Week 9).
 

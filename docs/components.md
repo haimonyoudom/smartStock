@@ -1,4 +1,4 @@
-# SmartStock: component trees
+# Vendra: component trees
 
 ## Where state lives
 

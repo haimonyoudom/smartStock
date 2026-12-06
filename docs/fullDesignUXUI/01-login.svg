@@ -13,7 +13,7 @@
 <rect x="0" y="0" width="550" height="800" fill="#102344"/>
 <circle cx="460" cy="140" r="180" fill="#1d3764" opacity=".6"/><circle cx="90" cy="700" r="220" fill="#1d3764" opacity=".45"/>
 <rect x="65" y="62" width="48" height="48" rx="13" fill="#3867ed"/><path d="M77 79l12-7 12 7v14l-12 7-12-7z" fill="none" stroke="#fff" stroke-width="2"/>
-<text x="128" y="85" font-size="25" font-weight="700" fill="#fff">SmartStock</text><text x="128" y="105" font-size="12" fill="#c5d4ee">Inventory &amp; Sales Management</text>
+<text x="128" y="85" font-size="25" font-weight="700" fill="#fff">Vendra</text><text x="128" y="105" font-size="12" fill="#c5d4ee">Inventory &amp; Sales Management</text>
 <text x="65" y="310" font-size="34" font-weight="700" fill="#fff">A smarter way to</text><text x="65" y="353" font-size="34" font-weight="700" fill="#fff">manage your store.</text>
 <text x="65" y="394" font-size="16" fill="#d1def4">Keep products organized, record sales,</text><text x="65" y="418" font-size="16" fill="#d1def4">and stay on top of stock levels.</text>
 <rect x="620" y="115" width="570" height="570" rx="20" fill="#fff" stroke="#e5ebf5"/>

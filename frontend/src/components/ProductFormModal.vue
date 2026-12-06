@@ -2,7 +2,9 @@
 import { computed, reactive, ref } from 'vue'
 import { validateProduct, type ProductForm } from '@/validation'
 import type { Product } from '@/types'
+import { useI18n } from '@/i18n'
 
+const { t } = useI18n()
 const props = defineProps<{
   product: Product | null // null means add
   takenSkus: string[]
@@ -54,56 +56,56 @@ function onSubmit() {
           @submit.prevent="onSubmit"
         >
           <div class="modal-header bg-white border-bottom px-4 py-3">
-            <h5 class="modal-title fw-bold text-dark mb-0">{{ product ? 'Edit product' : 'Add product' }}</h5>
-            <button type="button" class="btn-close" @click="emit('cancel')" aria-label="Close"></button>
+            <h5 class="modal-title fw-bold text-dark mb-0">{{ t(product ? 'Edit product' : 'Add product') }}</h5>
+            <button type="button" class="btn-close" @click="emit('cancel')" :aria-label="t('Close')"></button>
           </div>
 
           <div class="modal-body bg-white d-grid gap-3 p-4">
             <!-- Name -->
             <div>
-              <label class="form-label small fw-semibold text-dark">Name</label>
-              <input v-model="form.name" class="form-control" placeholder="Product name" />
-              <p v-if="submitted && errors.name" class="text-danger small mb-0 mt-1">{{ errors.name }}</p>
+              <label class="form-label small fw-semibold text-dark">{{ t('Name') }}</label>
+              <input v-model="form.name" class="form-control" :placeholder="t('Product name')" />
+              <p v-if="submitted && errors.name" class="text-danger small mb-0 mt-1">{{ t(errors.name) }}</p>
             </div>
 
             <!-- SKU -->
             <div>
-              <label class="form-label small fw-semibold text-dark">SKU</label>
-              <input v-model="form.sku" class="form-control" placeholder="e.g. PRD-001" />
-              <p v-if="submitted && errors.sku" class="text-danger small mb-0 mt-1">{{ errors.sku }}</p>
+              <label class="form-label small fw-semibold text-dark">{{ t('SKU') }}</label>
+              <input v-model="form.sku" class="form-control" :placeholder="t('e.g. PRD-001')" />
+              <p v-if="submitted && errors.sku" class="text-danger small mb-0 mt-1">{{ t(errors.sku) }}</p>
             </div>
 
             <!-- Selling price -->
             <div>
-              <label class="form-label small fw-semibold text-dark">Selling price ($)</label>
+              <label class="form-label small fw-semibold text-dark">{{ t('Selling price ($)') }}</label>
               <input v-model.number="form.sellingPrice" class="form-control" type="number" step="0.01" />
               <p v-if="submitted && errors.sellingPrice" class="text-danger small mb-0 mt-1">
-                {{ errors.sellingPrice }}
+                {{ t(errors.sellingPrice) }}
               </p>
             </div>
 
             <!-- Stock quantity -->
             <div>
-              <label class="form-label small fw-semibold text-dark">Stock quantity</label>
+              <label class="form-label small fw-semibold text-dark">{{ t('Stock quantity') }}</label>
               <input v-model.number="form.stockQuantity" class="form-control" type="number" />
               <p v-if="submitted && errors.stockQuantity" class="text-danger small mb-0 mt-1">
-                {{ errors.stockQuantity }}
+                {{ t(errors.stockQuantity) }}
               </p>
             </div>
 
             <!-- Low-stock threshold -->
             <div>
-              <label class="form-label small fw-semibold text-dark">Low-stock threshold</label>
+              <label class="form-label small fw-semibold text-dark">{{ t('Low-stock threshold') }}</label>
               <input v-model.number="form.lowStockThreshold" class="form-control" type="number" />
               <p v-if="submitted && errors.lowStockThreshold" class="text-danger small mb-0 mt-1">
-                {{ errors.lowStockThreshold }}
+                {{ t(errors.lowStockThreshold) }}
               </p>
             </div>
 
             <!-- Active checkbox -->
             <div class="form-check">
               <input v-model="form.active" class="form-check-input" type="checkbox" id="pf-active" />
-              <label class="form-check-label small text-dark" for="pf-active">Active</label>
+              <label class="form-check-label small text-dark" for="pf-active">{{ t('Active') }}</label>
             </div>
 
             <!-- Server error -->
@@ -111,9 +113,9 @@ function onSubmit() {
           </div>
 
           <div class="modal-footer bg-white border-top px-4 py-3">
-            <button type="button" class="btn btn-outline-secondary" @click="emit('cancel')">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" @click="emit('cancel')">{{ t('Cancel') }}</button>
             <button type="submit" class="btn btn-primary" :disabled="pending">
-              {{ pending ? 'Saving...' : 'Save' }}
+              {{ pending ? t('Saving...') : t('Save') }}
             </button>
           </div>
         </form>

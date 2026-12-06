@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { Product } from '@/types'
 import ProductRow from './ProductRow.vue'
+import { useI18n } from '@/i18n'
 
 defineProps<{ products: Product[]; canManage: boolean }>()
+const { t } = useI18n()
 const emit = defineEmits<{ edit: [product: Product]; adjust: [product: Product]; history: [product: Product] }>()
 </script>
 
@@ -11,12 +13,12 @@ const emit = defineEmits<{ edit: [product: Product]; adjust: [product: Product];
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
-          <th class="text-uppercase text-muted small">Product</th>
-          <th class="text-uppercase text-muted small d-none d-md-table-cell">SKU</th>
-          <th class="text-uppercase text-muted small">Price</th>
-          <th class="text-uppercase text-muted small">Stock</th>
-          <th class="text-uppercase text-muted small">Status</th>
-          <th class="text-uppercase text-muted small text-end text-md-start">Actions</th>
+          <th class="text-uppercase text-muted small">{{ t('Product') }}</th>
+          <th class="text-uppercase text-muted small d-none d-md-table-cell">{{ t('SKU') }}</th>
+          <th class="text-uppercase text-muted small">{{ t('Price') }}</th>
+          <th class="text-uppercase text-muted small">{{ t('Stock') }}</th>
+          <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
+          <th class="text-uppercase text-muted small text-end text-md-start">{{ t('Actions') }}</th>
         </tr>
       </thead>
       <tbody>

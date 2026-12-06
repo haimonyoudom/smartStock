@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   pending: boolean
@@ -37,38 +40,38 @@ function onSubmit() {
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 440px; width: 92vw">
         <form class="modal-content shadow-lg border rounded-3" novalidate @submit.prevent="onSubmit">
           <div class="modal-header">
-            <h2 class="modal-title fs-5 fw-bold">Create cashier account</h2>
-            <button type="button" class="btn-close" aria-label="Close" :disabled="pending" @click="emit('cancel')" />
+            <h2 class="modal-title fs-5 fw-bold">{{ t('Create cashier account') }}</h2>
+            <button type="button" class="btn-close" :aria-label="t('Close')" :disabled="pending" @click="emit('cancel')" />
           </div>
           <div class="modal-body d-grid gap-3">
-            <p class="text-muted small mb-0">The account will be created as a cashier in your business.</p>
+            <p class="text-muted small mb-0">{{ t('The account will be created as a cashier in your business.') }}</p>
             <div>
-              <label for="cashier-name" class="form-label">Name</label>
+              <label for="cashier-name" class="form-label">{{ t('Name') }}</label>
               <input id="cashier-name" v-model="form.name" class="form-control" autocomplete="name" required maxlength="100" />
               <small v-if="submitted && (form.name.trim().length < 2 || form.name.trim().length > 100)" class="text-danger">
-                Enter a name between 2 and 100 characters.
+                {{ t('Enter a name between 2 and 100 characters.') }}
               </small>
             </div>
             <div>
-              <label for="cashier-email" class="form-label">Email</label>
+              <label for="cashier-email" class="form-label">{{ t('Email') }}</label>
               <input id="cashier-email" v-model="form.email" class="form-control" type="email" autocomplete="email" required />
               <small v-if="submitted && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())" class="text-danger">
-                Enter a valid email address.
+                {{ t('Enter a valid email address.') }}
               </small>
             </div>
             <div>
-              <label for="cashier-password" class="form-label">Temporary password</label>
+              <label for="cashier-password" class="form-label">{{ t('Temporary password') }}</label>
               <input id="cashier-password" v-model="form.password" class="form-control" type="password" autocomplete="new-password" required minlength="8" maxlength="100" />
               <small v-if="submitted && (form.password.length < 8 || form.password.length > 100)" class="text-danger">
-                Password must be 8–100 characters.
+                {{ t('Password must be 8–100 characters.') }}
               </small>
             </div>
             <div v-if="props.serverError" class="alert alert-danger mb-0" role="alert">{{ props.serverError }}</div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" :disabled="pending" @click="emit('cancel')">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="pending" @click="emit('cancel')">{{ t('Cancel') }}</button>
             <button type="submit" class="btn btn-primary" :disabled="pending">
-              {{ pending ? 'Creating...' : 'Create cashier' }}
+              {{ pending ? t('Creating...') : t('Create cashier') }}
             </button>
           </div>
         </form>

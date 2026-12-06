@@ -6,8 +6,10 @@ import LowStockTable from '@/components/LowStockTable.vue'
 import StockAdjustModal from '@/components/StockAdjustModal.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import type { Product } from '@/types'
+import { useI18n } from '@/i18n'
 
 const productsStore = useProductsStore()
+const { t } = useI18n()
 const { status: productsStatus, error: productsError } = storeToRefs(productsStore)
 
 const adjustingProductId = ref<string | null>(null)
@@ -37,7 +39,7 @@ async function onSave(payload: { change: number; reason: string }) {
     const result = await productsStore.adjustStock(adjustingProductId.value, payload.change, payload.reason)
     if (result.ok) {
       adjustingProductId.value = null
-      errorMessage.value = result.warning ?? 'Stock adjustment saved.'
+      errorMessage.value = result.warning ?? t('Stock adjustment saved.')
     } else {
       errorMessage.value = result.error
     }
@@ -54,12 +56,12 @@ function onCancel() {
 
 <template>
   <section style="max-width: 1000px">
-    <h1 class="page-title mb-1" style="color: #172b4d">Low-stock alerts</h1>
+    <h1 class="page-title mb-1" style="color: #172b4d">{{ t('Low-stock alerts') }}</h1>
     <p class="text-muted mb-3 mb-md-4 small">
-      Manage your store with a clear, simple workflow.
+      {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
 
-    <p v-if="productsStatus === 'loading'" class="text-muted">Loading alerts...</p>
+    <p v-if="productsStatus === 'loading'" class="text-muted">{{ t('Loading alerts...') }}</p>
     <ErrorBanner v-else-if="productsStatus === 'error'" :message="productsError" />
 
     <!-- Alert banner -->
@@ -69,9 +71,9 @@ function onCancel() {
         style="width: 40px; height: 40px; place-items: center; background: #d9364f; font-size: 20px"
       >!</span>
       <div>
-        <strong style="font-size: 15px">{{ lowStockProducts.length }} products need attention</strong>
+        <strong style="font-size: 15px">{{ lowStockProducts.length }} {{ t('products need attention') }}</strong>
         <p class="mb-0 mt-1" style="font-size: 12px">
-          Stock is at or below its low-stock threshold. Adjust stock to keep sales moving.
+          {{ t('Stock is at or below its low-stock threshold. Adjust stock to keep sales moving.') }}
         </p>
       </div>
     </div>
@@ -80,8 +82,8 @@ function onCancel() {
     <div class="card border-0 shadow-sm">
       <div class="card-body pb-0">
         <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-          <h2 class="mb-0" style="font-size: 16px; color: #172b4d">Low-stock products</h2>
-          <span class="text-muted" style="font-size: 12px">Sorted by lowest stock</span>
+          <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Low-stock products') }}</h2>
+          <span class="text-muted" style="font-size: 12px">{{ t('Sorted by lowest stock') }}</span>
         </div>
       </div>
       <LowStockTable :products="lowStockProducts" @adjust="onAdjust" />

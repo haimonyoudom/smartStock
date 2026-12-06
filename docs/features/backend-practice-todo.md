@@ -1,6 +1,6 @@
-# Week 6 Practice: SmartStock REST API with NestJS
+# Week 6 Practice: Vendra REST API with NestJS
 
-This is the SmartStock version of the Campus Events exercise. Complete the
+This is the Vendra version of the Campus Events exercise. Complete the
 tasks yourself in `api/`, then ask me to check your implementation.
 
 The backend uses in-memory data this week. Do not connect PostgreSQL yet.

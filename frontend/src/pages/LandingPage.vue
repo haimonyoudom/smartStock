@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import LanguageSwitch from '@/components/LanguageSwitch.vue'
+import LogoPlaceholder from '@/components/LogoPlaceholder.vue'
+import { useI18n } from '@/i18n'
 
 const menuOpen = ref(false)
 const currentYear = new Date().getFullYear()
+const { t } = useI18n()
 
 const problems = [
   {
@@ -87,9 +91,9 @@ function closeMenu() {
   <div id="top" class="landing-page">
     <header class="landing-header">
       <div class="landing-container landing-nav">
-        <RouterLink class="landing-brand" to="/" aria-label="SmartStock home" @click="closeMenu">
-          <span class="brand-mark" aria-hidden="true">S</span>
-          <span>SmartStock</span>
+        <RouterLink class="landing-brand" to="/" :aria-label="t('Vendra home')" @click="closeMenu">
+          <LogoPlaceholder />
+          <span>Vendra</span>
         </RouterLink>
 
         <button
@@ -97,7 +101,7 @@ function closeMenu() {
           type="button"
           :aria-expanded="menuOpen"
           aria-controls="landing-navigation"
-          aria-label="Toggle navigation"
+          :aria-label="t('Toggle navigation')"
           @click="menuOpen = !menuOpen"
         >
           <span></span>
@@ -109,21 +113,22 @@ function closeMenu() {
           id="landing-navigation"
           class="landing-nav-links"
           :class="{ 'is-open': menuOpen }"
-          aria-label="Main navigation"
+          :aria-label="t('Main navigation')"
         >
-          <a href="#top" @click="closeMenu">Home</a>
-          <a href="#features" @click="closeMenu">Features</a>
-          <a href="#about" @click="closeMenu">About</a>
+          <a href="#top" @click="closeMenu">{{ t('Home') }}</a>
+          <a href="#features" @click="closeMenu">{{ t('Features') }}</a>
+          <a href="#about" @click="closeMenu">{{ t('About') }}</a>
           <div class="landing-nav-actions">
+            <LanguageSwitch />
             <RouterLink class="button button-quiet" to="/login" @click="closeMenu"
-              >Log in</RouterLink
+              >{{ t('Log in') }}</RouterLink
             >
             <RouterLink
               class="button button-primary button-small"
               to="/register"
               @click="closeMenu"
             >
-              Get Started
+              {{ t('Get Started') }}
             </RouterLink>
           </div>
         </nav>
@@ -135,60 +140,60 @@ function closeMenu() {
         <div class="landing-container hero-grid">
           <div class="hero-copy">
             <span class="eyebrow"
-              ><span class="eyebrow-dot"></span> Inventory, sales, made simpler</span
+              ><span class="eyebrow-dot"></span> {{ t('Inventory, sales, made simpler') }}</span
             >
-            <h1>Manage Your Store.<br /><span>Simplify Your Business.</span></h1>
+            <h1>{{ t('Manage Your Store.') }}<br /><span>{{ t('Simplify Your Business.') }}</span></h1>
             <p class="hero-description">
-              SmartStock helps small businesses manage products, track inventory, record sales, and
-              monitor business performance in one simple platform.
+              {{ t('Manage your products, track sales, and monitor your stock in one place.') }}
             </p>
+            <p class="hero-note">{{ t('Simple Inventory & Sales Management') }}</p>
             <div class="hero-actions">
               <RouterLink class="button button-primary" to="/register">
-                Get Started Free <span aria-hidden="true">→</span>
+                {{ t('Get Started Free') }} <span aria-hidden="true">→</span>
               </RouterLink>
-              <a class="button button-secondary" href="#features">Explore Features</a>
+              <a class="button button-secondary" href="#features">{{ t('Explore Features') }}</a>
             </div>
             <p class="hero-note">
-              Designed for mini marts, small shops, and independent retailers.
+              {{ t('Designed for mini marts, small shops, and independent retailers.') }}
             </p>
           </div>
 
           <div class="preview-wrap">
             <div class="preview-glow" aria-hidden="true"></div>
-            <section class="preview-card" aria-label="Illustrative SmartStock feature overview">
+            <section class="preview-card" :aria-label="t('Illustrative Vendra feature overview')">
               <div class="preview-topbar">
                 <div class="preview-brand">
-                  <span class="preview-brand-mark" aria-hidden="true">S</span>
-                  <span>SmartStock</span>
+                  <LogoPlaceholder />
+                  <span>Vendra</span>
                 </div>
-                <span class="preview-label">ILLUSTRATIVE OVERVIEW</span>
+                <span class="preview-label">{{ t('ILLUSTRATIVE OVERVIEW') }}</span>
               </div>
               <div class="preview-body">
                 <div class="preview-heading">
-                  <span class="preview-kicker">YOUR STORE, AT A GLANCE</span>
-                  <h2>Everyday tasks, together.</h2>
-                  <p>This visual is an illustration, not a screenshot of the application.</p>
+                  <span class="preview-kicker">{{ t('YOUR STORE, AT A GLANCE') }}</span>
+                  <h2>{{ t('Everyday tasks, together.') }}</h2>
+                  <p>{{ t('This visual is an illustration, not a screenshot of the application.') }}</p>
                 </div>
                 <div class="preview-list">
                   <div class="preview-row">
                     <span class="preview-icon product-icon" aria-hidden="true">P</span>
-                    <span><strong>Products</strong><small>Product details and prices</small></span>
+                    <span><strong>{{ t('Products') }}</strong><small>{{ t('Product details and prices') }}</small></span>
                     <span class="preview-arrow" aria-hidden="true">↗</span>
                   </div>
                   <div class="preview-row">
                     <span class="preview-icon stock-icon" aria-hidden="true">S</span>
-                    <span><strong>Stock</strong><small>Quantities and movements</small></span>
+                    <span><strong>{{ t('Stock') }}</strong><small>{{ t('Quantities and movements') }}</small></span>
                     <span class="preview-arrow" aria-hidden="true">↗</span>
                   </div>
                   <div class="preview-row">
                     <span class="preview-icon sales-icon" aria-hidden="true">$</span>
-                    <span><strong>Sales</strong><small>Receipts and sales history</small></span>
+                    <span><strong>{{ t('Sales') }}</strong><small>{{ t('Receipts and sales history') }}</small></span>
                     <span class="preview-arrow" aria-hidden="true">↗</span>
                   </div>
                   <div class="preview-row">
                     <span class="preview-icon alert-icon" aria-hidden="true">!</span>
                     <span
-                      ><strong>Stock alerts</strong><small>Products needing attention</small></span
+                      ><strong>{{ t('Stock alerts') }}</strong><small>{{ t('Products needing attention') }}</small></span
                     >
                     <span class="preview-arrow" aria-hidden="true">↗</span>
                   </div>
@@ -196,14 +201,14 @@ function closeMenu() {
               </div>
               <div class="preview-footer">
                 <span class="status-dot" aria-hidden="true"></span>
-                <span>A clearer way to run the day</span>
+                <span>{{ t('A clearer way to run the day') }}</span>
               </div>
             </section>
             <div class="floating-note">
               <span class="floating-note-mark" aria-hidden="true">✓</span>
               <span
-                ><strong>One simple workspace</strong
-                ><small>For your everyday store tasks</small></span
+                ><strong>{{ t('One simple workspace') }}</strong
+                ><small>{{ t('For your everyday store tasks') }}</small></span
               >
             </div>
           </div>
@@ -213,18 +218,17 @@ function closeMenu() {
       <section id="problems" class="problems-section section-pad">
         <div class="landing-container">
           <div class="section-heading centered-heading">
-            <span class="eyebrow">A better way to keep track</span>
-            <h2>Less time juggling records.<br /><span>More confidence in your day.</span></h2>
+            <span class="eyebrow">{{ t('A better way to keep track') }}</span>
+            <h2>{{ t('Less time juggling records.') }}<br /><span>{{ t('More confidence in your day.') }}</span></h2>
             <p>
-              Running a small shop involves many moving parts. SmartStock brings essential inventory
-              and sales tasks into one straightforward workflow.
+              {{ t('Running a small shop involves many moving parts. Vendra brings essential inventory and sales tasks into one straightforward workflow.') }}
             </p>
           </div>
           <div class="problems-grid">
             <article v-for="problem in problems" :key="problem.number" class="problem-card">
               <span class="problem-number">{{ problem.number }}</span>
-              <h3>{{ problem.title }}</h3>
-              <p>{{ problem.description }}</p>
+              <h3>{{ t(problem.title) }}</h3>
+              <p>{{ t(problem.description) }}</p>
             </article>
           </div>
         </div>
@@ -233,17 +237,17 @@ function closeMenu() {
       <section id="features" class="features-section section-pad">
         <div class="landing-container">
           <div class="section-heading">
-            <span class="eyebrow">Built for small business</span>
-            <h2 id="features-heading">The essentials to keep your store moving.</h2>
+            <span class="eyebrow">{{ t('Built for small business') }}</span>
+            <h2 id="features-heading">{{ t('The essentials to keep your store moving.') }}</h2>
             <p>
-              Practical tools for products, stock, sales, and the people who help you run your shop.
+              {{ t('Practical tools for products, stock, sales, and the people who help you run your shop.') }}
             </p>
           </div>
           <div class="features-grid" aria-labelledby="features-heading">
             <article v-for="feature in features" :key="feature.number" class="feature-card">
               <span class="feature-number">{{ feature.number }}</span>
-              <h3>{{ feature.title }}</h3>
-              <p>{{ feature.description }}</p>
+              <h3>{{ t(feature.title) }}</h3>
+              <p>{{ t(feature.description) }}</p>
               <span class="feature-link" aria-hidden="true">↗</span>
             </article>
           </div>
@@ -258,15 +262,13 @@ function closeMenu() {
             <span class="about-mark-side"></span>
           </div>
           <div class="about-copy">
-            <span class="eyebrow">About SmartStock</span>
-            <h2>Made for the rhythm of a small business.</h2>
+            <span class="eyebrow">{{ t('About Vendra') }}</span>
+            <h2>{{ t('Made for the rhythm of a small business.') }}</h2>
             <p>
-              SmartStock is a small business inventory and sales management system. It brings
-              day-to-day product, stock, and sales tasks together, with role-based access for owners
-              and cashiers.
+              {{ t('Vendra is a small business inventory and sales management system. It brings day-to-day product, stock, and sales tasks together, with role-based access for owners and cashiers.') }}
             </p>
             <RouterLink class="text-link" to="/register">
-              Get started with your business <span aria-hidden="true">→</span>
+              {{ t('Get started with your business') }} <span aria-hidden="true">→</span>
             </RouterLink>
           </div>
         </div>
@@ -275,15 +277,15 @@ function closeMenu() {
       <section id="how-it-works" class="steps-section section-pad">
         <div class="landing-container">
           <div class="section-heading centered-heading">
-            <span class="eyebrow">Simple to get started</span>
-            <h2>Three steps to a clearer workflow.</h2>
-            <p>Start with the basics and build a routine that works for your store.</p>
+            <span class="eyebrow">{{ t('Simple to get started') }}</span>
+            <h2>{{ t('Three steps to a clearer workflow.') }}</h2>
+            <p>{{ t('Start with the basics and build a routine that works for your store.') }}</p>
           </div>
           <ol class="steps-grid">
             <li v-for="step in steps" :key="step.number" class="step-card">
               <span class="step-number">{{ step.number }}</span>
-              <h3>{{ step.title }}</h3>
-              <p>{{ step.description }}</p>
+              <h3>{{ t(step.title) }}</h3>
+              <p>{{ t(step.description) }}</p>
             </li>
           </ol>
         </div>
@@ -292,15 +294,15 @@ function closeMenu() {
       <section class="cta-section">
         <div class="landing-container cta-card">
           <div>
-            <span class="cta-eyebrow">Make store management simpler</span>
-            <h2>Ready to simplify your store management?</h2>
-            <p>Bring your products, stock, and sales into one practical workspace.</p>
+            <span class="cta-eyebrow">{{ t('Make store management simpler') }}</span>
+            <h2>{{ t('Ready to simplify your store management?') }}</h2>
+            <p>{{ t('Bring your products, stock, and sales into one practical workspace.') }}</p>
           </div>
           <div class="cta-actions">
             <RouterLink class="button button-light" to="/register">
-              Create Your Free Account <span aria-hidden="true">→</span>
+              {{ t('Create Your Free Account') }} <span aria-hidden="true">→</span>
             </RouterLink>
-            <p>Already have an account? <RouterLink to="/login">Log in</RouterLink></p>
+            <p>{{ t('Already have an account?') }} <RouterLink to="/login">{{ t('Log in') }}</RouterLink></p>
           </div>
         </div>
       </section>
@@ -309,29 +311,29 @@ function closeMenu() {
     <footer class="landing-footer">
       <div class="landing-container footer-main">
         <div class="footer-brand-block">
-          <RouterLink class="landing-brand footer-brand" to="/" aria-label="SmartStock home">
-            <span class="brand-mark" aria-hidden="true">S</span>
-            <span>SmartStock</span>
+          <RouterLink class="landing-brand footer-brand" to="/" :aria-label="t('Vendra home')">
+            <LogoPlaceholder />
+            <span>Vendra</span>
           </RouterLink>
-          <p>Small business inventory and sales management, made simple.</p>
+          <p>{{ t('Small business inventory and sales management, made simple.') }}</p>
         </div>
         <div class="footer-links">
           <div>
-            <h2>Explore</h2>
-            <a href="#top">Home</a>
-            <a href="#features">Features</a>
-            <a href="#about">About</a>
+            <h2>{{ t('Explore') }}</h2>
+            <a href="#top">{{ t('Home') }}</a>
+            <a href="#features">{{ t('Features') }}</a>
+            <a href="#about">{{ t('About') }}</a>
           </div>
           <div>
-            <h2>Account</h2>
-            <RouterLink to="/login">Log in</RouterLink>
-            <RouterLink to="/register">Get started</RouterLink>
+            <h2>{{ t('Account') }}</h2>
+            <RouterLink to="/login">{{ t('Log in') }}</RouterLink>
+            <RouterLink to="/register">{{ t('Get started') }}</RouterLink>
           </div>
         </div>
       </div>
       <div class="landing-container footer-bottom">
-        <span>© {{ currentYear }} SmartStock</span>
-        <span>Inventory &amp; sales management for small businesses.</span>
+        <span>© {{ currentYear }} Vendra</span>
+        <span>{{ t('Inventory & sales management for small businesses.') }}</span>
       </div>
     </footer>
   </div>
