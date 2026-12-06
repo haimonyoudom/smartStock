@@ -5,9 +5,36 @@ SmartStock is a multi-tenant inventory and sales application built with a Vue 3 
 ## Prerequisites
 
 - Node.js 24 or newer and npm
-- Docker Desktop (for the local PostgreSQL 17 database)
+- Docker Desktop with Docker Compose
 
-## 1. Start the database
+## Run all services with Docker
+
+From the repository root, build and start PostgreSQL, the API, and the frontend:
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Open the frontend at `http://localhost:8080`. The API is available at
+`http://localhost:3000`; PostgreSQL is available on `localhost:5433`. Database
+migrations run automatically when the API starts.
+
+To load the development seed data:
+
+```bash
+docker compose exec api npm run db:seed
+```
+
+Stop the services with `docker compose down`. This keeps the database volume;
+`docker compose down -v` also deletes all database data. The default credentials
+and JWT secret are for local development only. This Compose setup is not
+production-ready as-is; a production deployment also needs HTTPS, secure
+cookies, publicly reachable frontend/API URLs, and managed secrets.
+
+## Run services locally
+
+### Start the database
 
 From the repository root:
 
@@ -16,16 +43,14 @@ docker compose up -d postgres
 docker compose ps
 ```
 
-Stop the database when finished with `docker compose down`.
-
-## 2. Configure and install the API
+### Configure and install the API
 
 ```bash
 cd api
 npm install
 ```
 
-Copy `api/.env.example` to `api/.env`:
+Copy `api/.env.example` to `api/.env`.
 
 ```bash
 # macOS / Linux / Git Bash
@@ -37,7 +62,7 @@ cp .env.example .env
 Copy-Item .env.example .env
 ```
 
-## 3. Migrate the database
+### Migrate the database
 
 From `api/`:
 
@@ -47,7 +72,7 @@ npx prisma generate
 npx prisma migrate dev
 ```
 
-## 4. Seed realistic development data
+### Seed realistic development data
 
 From `api/`:
 
@@ -57,7 +82,7 @@ npm run db:seed
 
 This seeds two development businesses (`Riverside Market` and `Sunrise Bakery`), owners, cashiers, products, sales, sale items, and stock movements. Seed users use the development password `SmartStock123!`.
 
-## 5. Run the API
+### Run the API
 
 From `api/`:
 
@@ -67,7 +92,7 @@ npm run start:dev
 
 The API runs at `http://localhost:3000` by default. For a production build, run `npm run build` and `npm run start:prod`.
 
-## Running the frontend
+### Run the frontend
 
 In a second terminal from `frontend/`:
 

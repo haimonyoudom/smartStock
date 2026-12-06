@@ -6,9 +6,9 @@ services:
     environment:
       POSTGRES_DB: smartstock
       POSTGRES_USER: smartstock
-      POSTGRES_PASSWORD: smartstock
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartstock}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - smartstock_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +16,50 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: smartstock-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://smartstock:${POSTGRES_PASSWORD:-smartstock}@postgres:5432/smartstock
+      PORT: 3000
+      FRONTEND_ORIGIN: http://localhost:8080
+      COOKIE_SECURE: "false"
+      JWT_SECRET: ${JWT_SECRET:-local-only-change-this-secret-before-deploying}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then(() => process.exit(0)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:3000
+    container_name: smartstock-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   smartstock_postgres_data:
