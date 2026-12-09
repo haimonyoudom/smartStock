@@ -25,7 +25,7 @@ const translations: Record<string, string> = {
   'Cashier account created.': 'បានបង្កើតគណនីអ្នកគិតលុយ។',
   'Cashier accounts': 'គណនីអ្នកគិតលុយ',
   'Change': 'ការផ្លាស់ប្តូរ',
-  'Clear': 'សម្អាត',
+  'Clear': 'លុបចោល',
   'Close': 'បិទ',
   'Coming soon.': 'នឹងមានក្នុងពេលឆាប់ៗនេះ។',
   'Complete sale': 'បញ្ចប់ការលក់',

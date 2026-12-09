@@ -1,0 +1,468 @@
+@baseUrl = http://localhost:3000
+@origin = http://localhost:8080
+
+# SmartStock M3 Manual API Tests
+# Use VS Code REST Client extension.
+#
+# IMPORTANT:
+# - Send requests in order where indicated.
+# - REST Client should store the HttpOnly cookie from Set-Cookie.
+# - Login as a different user to switch OWNER/CASHIER sessions.
+# - Replace IDs below with real IDs returned by your API.
+# - Do not add Authorization: Bearer unless your API is changed to use bearer tokens.
+# - These requests use the routes and DTO fields found in the uploaded SmartStock source.
+
+@ownerEmail = owner.m3@test.com
+@ownerPassword = OwnerPass123!
+@cashierEmail = cashier.m3@test.com
+@cashierPassword = CashierPass123!
+
+@productId = REPLACE_WITH_PRODUCT_ID
+@otherBusinessProductId = REPLACE_WITH_OTHER_BUSINESS_PRODUCT_ID
+@ownerSaleId = REPLACE_WITH_OWNER_SALE_ID
+@cashierSaleId = REPLACE_WITH_CASHIER_SALE_ID
+@otherCashierSaleId = REPLACE_WITH_OTHER_CASHIER_SALE_ID
+
+###############################################################################
+# 1. AUTHENTICATION
+###############################################################################
+
+### 1.1 Register a new business and OWNER (run once; use a new email each time)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "businessName": "M3 Test Mart",
+  "businessType": "Grocery",
+  "name": "M3 Test Owner",
+  "email": "{{ownerEmail}}",
+  "password": "{{ownerPassword}}"
+}
+
+### 1.2 Login as OWNER
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "{{ownerPassword}}"
+}
+
+### 1.3 Get current authenticated user (should be OWNER)
+GET {{baseUrl}}/auth/me
+
+### 1.4 Login with incorrect password (expect 401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "WrongPassword123!"
+}
+
+### 1.5 Logout (expect 204)
+POST {{baseUrl}}/auth/logout
+Origin: {{origin}}
+
+### 1.6 Check session after logout (expect 401)
+GET {{baseUrl}}/auth/me
+
+###############################################################################
+# 2. AUTHENTICATION GUARD — NO LOGIN (expect 401)
+###############################################################################
+
+# First make sure you have logged out. Then send these requests.
+
+### 2.1 Products without login (expect 401)
+GET {{baseUrl}}/products
+
+### 2.2 Users without login (expect 401)
+GET {{baseUrl}}/users
+
+### 2.3 Sales without login (expect 401)
+GET {{baseUrl}}/sales
+
+### 2.4 Stock movements without login (expect 401)
+GET {{baseUrl}}/stockMovements
+
+###############################################################################
+# 3. OWNER — USER MANAGEMENT
+###############################################################################
+
+### 3.1 Login as OWNER before continuing
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "email": "{{ownerEmail}}",
+  "password": "{{ownerPassword}}"
+}
+
+### 3.2 List users in this business
+GET {{baseUrl}}/users
+
+### 3.3 Create CASHIER
+# Use a unique email if this request has already been sent.
+POST {{baseUrl}}/users
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "M3 Test Cashier",
+  "email": "{{cashierEmail}}",
+  "password": "{{cashierPassword}}"
+}
+
+### 3.4 Get one user (replace USER_ID with the returned cashier ID)
+GET {{baseUrl}}/users/cmxfrjpyr00043ensobmvqrld
+
+### 3.5 Deactivate cashier (replace USER_ID)
+PATCH {{baseUrl}}/users/cmxfrjpyr00043ensobmvqrld
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "active": false
+}
+
+### 3.6 Reactivate cashier (replace USER_ID)
+PATCH {{baseUrl}}/users/cmxfrjpyr00043ensobmvqrld
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "active": true
+}
+
+###############################################################################
+# 4. OWNER — PRODUCTS
+###############################################################################
+
+### 4.1 Create product
+POST {{baseUrl}}/products
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "Jasmine Rice",
+  "sku": "RICE-M3-001",
+  "sellingPrice": 12.5,
+  "stockQuantity": 40,
+  "lowStockThreshold": 10
+}
+
+### 4.2 List products
+GET {{baseUrl}}/products
+
+### 4.3 List low-stock products
+GET {{baseUrl}}/products/low-stock
+
+### 4.4 Get one product (replace productId above)
+GET {{baseUrl}}/products/cmxfrns4600073ens0dqc8k0f
+
+### 4.5 Update product details
+# Current source UpdateProductDto also accepts stockQuantity.
+# Prefer not to change stockQuantity here; use the stock-adjustment endpoint.
+PATCH {{baseUrl}}/products/cmxfrns4600073ens0dqc8k0f
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "sellingPrice": 13.0,
+  "lowStockThreshold": 8
+}
+
+### 4.6 Invalid product data (expect 400)
+POST {{baseUrl}}/products
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "A",
+  "sku": "!",
+  "sellingPrice": -5,
+  "stockQuantity": -10,
+  "lowStockThreshold": 5
+}
+
+### 4.7 Duplicate SKU (expect conflict; use the same SKU as an existing product)
+POST {{baseUrl}}/products
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "Duplicate Jasmine Rice",
+  "sku": "RICE-M3-001",
+  "sellingPrice": 10,
+  "stockQuantity": 5,
+  "lowStockThreshold": 2
+}
+
+###############################################################################
+# 5. STOCK ADJUSTMENTS AND MOVEMENT HISTORY
+###############################################################################
+
+### 5.1 Increase stock (replace productId)
+@productId = cmxfrns4600073ens0dqc8k0f
+POST {{baseUrl}}/products/{{productId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": 10,
+  "reason": "Received new inventory"
+}
+
+### 5.2 Decrease stock (replace productId; ensure enough stock)
+POST {{baseUrl}}/products/{{productId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": -2,
+  "reason": "Damaged inventory"
+}
+
+### 5.3 Invalid zero adjustment (expect 400)
+POST {{baseUrl}}/products/{{productId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": 0,
+  "reason": "Invalid zero adjustment"
+}
+
+### 5.4 Excessive deduction (expect validation/business error; stock must not become negative)
+POST {{baseUrl}}/products/{{productId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": -999999,
+  "reason": "Test insufficient stock"
+}
+
+### 5.5 List stock movements for this business
+GET {{baseUrl}}/stockMovements
+
+### 5.6 List stock movements for one product
+GET {{baseUrl}}/stockMovements?productId={{productId}}
+
+###############################################################################
+# 6. SALES
+###############################################################################
+
+### 6.1 Create sale as OWNER (replace productId; ensure stock is available)
+POST {{baseUrl}}/sales
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 2
+    }
+  ]
+}
+
+### 6.2 List sales as OWNER (business sales)
+GET {{baseUrl}}/sales
+
+### 6.3 Get one sale (replace ownerSaleId)
+GET {{baseUrl}}/sales/{{ownerSaleId}}
+
+### 6.4 List sale items (optionally filter by saleId)
+GET {{baseUrl}}/saleItems
+
+### 6.5 List sale items for one sale (replace ownerSaleId)
+GET {{baseUrl}}/saleItems?saleId={{ownerSaleId}}
+
+### 6.6 Invalid sale quantity (expect 400)
+POST {{baseUrl}}/sales
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 0
+    }
+  ]
+}
+@ownerSaleId = cmxfrjpyr00043ensobmvqrld
+### 6.7 Void a sale as OWNER (replace ownerSaleId)
+PATCH {{baseUrl}}/sales/{{ownerSaleId}}/void
+Origin: {{origin}}
+
+### 6.8 Void the same sale again (expect conflict)
+PATCH {{baseUrl}}/sales/{{ownerSaleId}}/void
+Origin: {{origin}}
+
+###############################################################################
+# 7. CASHIER ROLE TESTS
+###############################################################################
+
+### 7.1 Login as CASHIER (switches the REST Client cookie to CASHIER)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "email": "{{cashierEmail}}",
+  "password": "{{cashierPassword}}"
+}
+
+### 7.2 Confirm current user is CASHIER
+GET {{baseUrl}}/auth/me
+
+### 7.3 CASHIER can list products (expect 200)
+GET {{baseUrl}}/products
+
+### 7.4 CASHIER can list low-stock products (expect 200)
+GET {{baseUrl}}/products/low-stock
+
+### 7.5 CASHIER cannot list users (expect 403)
+GET {{baseUrl}}/users
+
+### 7.6 CASHIER cannot create a product (expect 403)
+POST {{baseUrl}}/products
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "Cashier Forbidden Product",
+  "sku": "CASHIER-FORBIDDEN-01",
+  "sellingPrice": 5,
+  "stockQuantity": 5,
+  "lowStockThreshold": 1
+}
+
+### 7.7 CASHIER cannot update a product (expect 403)
+PATCH {{baseUrl}}/products/{{productId}}
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "sellingPrice": 99
+}
+
+### 7.8 CASHIER cannot delete a product (expect 403)
+DELETE {{baseUrl}}/products/{{productId}}
+
+### 7.9 CASHIER can adjust stock (expect success)
+POST {{baseUrl}}/products/{{productId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": 3,
+  "reason": "Cashier stock correction"
+}
+
+### 7.10 CASHIER can create a sale (replace productId; ensure stock available)
+POST {{baseUrl}}/sales
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "items": [
+    {
+      "productId": "{{productId}}",
+      "quantity": 1
+    }
+  ]
+}
+
+### 7.11 CASHIER can list sales, but should see only their own
+GET {{baseUrl}}/sales
+
+### 7.12 CASHIER can list stock movements for their business
+GET {{baseUrl}}/stockMovements
+
+### 7.13 CASHIER cannot create another cashier (expect 403)
+POST {{baseUrl}}/users
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "name": "Forbidden Cashier",
+  "email": "forbidden-cashier@test.com",
+  "password": "CashierPass123!"
+}
+
+###############################################################################
+# 8. CASHIER SALE OWNERSHIP
+###############################################################################
+
+### 8.1 Get own sale (replace cashierSaleId)
+GET {{baseUrl}}/sales/{{cashierSaleId}}
+
+### 8.2 Void own sale (replace cashierSaleId)
+PATCH {{baseUrl}}/sales/{{cashierSaleId}}/void
+Origin: {{origin}}
+
+### 8.3 Try to view another user's sale (expect 404; replace otherCashierSaleId)
+GET {{baseUrl}}/sales/{{otherCashierSaleId}}
+
+### 8.4 Try to void another user's sale (expect 404)
+PATCH {{baseUrl}}/sales/{{otherCashierSaleId}}/void
+Origin: {{origin}}
+
+###############################################################################
+# 9. BUSINESS TENANT ISOLATION
+###############################################################################
+
+# Log in as a SECOND OWNER belonging to a different business before these tests.
+# Replace IDs with records created by the FIRST business.
+
+### 9.1 List products (should contain only second business products)
+GET {{baseUrl}}/products
+
+### 9.2 Access first business product (expect 404)
+GET {{baseUrl}}/products/{{otherBusinessProductId}}
+
+### 9.3 Access first business sale (expect 404)
+GET {{baseUrl}}/sales/FIRST_BUSINESS_SALE_ID
+
+### 9.4 Try stock adjustment on first business product (expect 404)
+POST {{baseUrl}}/products/{{otherBusinessProductId}}/adjust-stock
+Content-Type: application/json
+Origin: {{origin}}
+
+{
+  "quantityChange": 1,
+  "reason": "Cross-business isolation test"
+}
+
+###############################################################################
+# 10. PRODUCT DEACTIVATION
+###############################################################################
+
+# Run as OWNER. This endpoint uses DELETE and returns 204.
+### 10.1 Deactivate/archive product (replace productId)
+DELETE {{baseUrl}}/products/{{productId}}
+Origin: {{origin}}
+
+### 10.2 Check product list after deactivation
+GET {{baseUrl}}/products
+
+### 10.3 Try to access deactivated product
+GET {{baseUrl}}/products/{{productId}}
+
+###############################################################################
+# 11. FINAL AUTH CHECK
+###############################################################################
+
+### 11.1 Logout current user
+POST {{baseUrl}}/auth/logout
+Origin: {{origin}}
+
+### 11.2 Protected endpoint after logout (expect 401)
+GET {{baseUrl}}/products
