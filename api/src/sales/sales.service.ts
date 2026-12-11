@@ -66,6 +66,7 @@ export class SalesService {
           saleNumber: randomUUID(),
           createdById: user.id,
           totalAmount: this.round(items.reduce((sum, item) => sum + item.subtotal, 0)),
+          paymentMethod: dto.paymentMethod,
           items: { create: items },
         },
         include: { items: true },

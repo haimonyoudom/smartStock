@@ -7,7 +7,7 @@ import ProductSelect from '@/components/ProductSelect.vue'
 import CartTable from '@/components/CartTable.vue'
 import SaleSummary from '@/components/SaleSummary.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
-import type { CartItem, CartLine } from '@/types'
+import type { CartItem, CartLine, PaymentMethod } from '@/types'
 import { useI18n } from '@/i18n'
 
 const productsStore = useProductsStore()
@@ -19,6 +19,7 @@ const cart = ref<CartItem[]>([])
 const errorMessage = ref<string | null>(null)
 const successMessage = ref<string | null>(null)
 const saving = ref(false)
+const paymentMethod = ref<PaymentMethod | ''>('')
 
 onMounted(() => productsStore.fetchAll())
 
@@ -89,18 +90,31 @@ function onRemove(productId: string) {
 }
 
 async function onComplete() {
-  if (saving.value) return
+  if (saving.value || !paymentMethod.value || cart.value.length === 0) return
   saving.value = true
-  const result = await salesStore.completeSale(cart.value)
+  const result = await salesStore.completeSale(cart.value, paymentMethod.value)
   saving.value = false
   if (result.ok) {
     cart.value = []
     errorMessage.value = null
-    successMessage.value = `${t('Sale')} #${result.sale.saleNumber} ${t('saved.')} ${t('Total')} $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
+    successMessage.value = `${t('Sale')} #${result.sale.saleNumber} ${t('saved.')} ${t('Payment method')}: ${paymentMethodLabel(result.sale.paymentMethod)}. ${t('Total')} $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
+    paymentMethod.value = ''
   } else {
     successMessage.value = null
     errorMessage.value = result.error
   }
+}
+
+function paymentMethodLabel(method: PaymentMethod | null) {
+  if (!method) return t('Not recorded')
+  const labels: Record<PaymentMethod, string> = {
+    CASH: t('Cash'),
+    KHQR: 'KHQR',
+    BANK_TRANSFER: t('Bank transfer'),
+    CARD: t('Card'),
+    OTHER: t('Other'),
+  }
+  return labels[method]
 }
 </script>
 
@@ -145,7 +159,28 @@ async function onComplete() {
           <div class="card-body p-2 p-sm-3 p-md-4">
             <h2 class="mb-2 mb-sm-3 px-1" style="font-size: 16px; color: #172b4d">{{ t('Current sale') }}</h2>
             <CartTable :lines="cartLines" @update-quantity="onUpdateQuantity" @remove="onRemove" />
-            <SaleSummary :total="total" :can-complete="cart.length > 0 && !saving" @complete="onComplete" />
+            <div class="mt-3">
+              <label for="payment-method" class="form-label small text-muted mb-1">{{ t('Payment method') }}</label>
+              <select id="payment-method" v-model="paymentMethod" class="form-select">
+                <option value="" disabled>{{ t('Select a payment method') }}</option>
+                <option value="CASH">{{ t('Cash') }}</option>
+                <option value="KHQR">KHQR</option>
+                <option value="BANK_TRANSFER">{{ t('Bank transfer') }}</option>
+                <option value="CARD">{{ t('Card') }}</option>
+                <option value="OTHER">{{ t('Other') }}</option>
+              </select>
+            </div>
+            <SaleSummary
+              :total="total"
+              :can-complete="cart.length > 0 && !!paymentMethod && !saving"
+              @complete="onComplete"
+            />
+            <p v-if="cart.length > 0 && !paymentMethod" class="text-muted small text-center mt-2 mb-0">
+              {{ t('Select a payment method to complete checkout.') }}
+            </p>
+            <p class="text-muted small text-center mt-2 mb-0">
+              {{ t('Selecting a method records it only; no payment is processed.') }}
+            </p>
             <p class="text-muted small text-center mt-2 mb-0" style="font-size: 11px">
               {{ saving ? t('Saving stock changes...') : t('Stock updates after successful checkout.') }}
             </p>

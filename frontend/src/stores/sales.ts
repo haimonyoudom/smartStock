@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { salesApi } from '@/api/sales'
 import { useAuthStore } from './auth'
 import { useProductsStore } from './products'
-import type { CartItem, Sale } from '@/types'
+import type { CartItem, PaymentMethod, Sale } from '@/types'
 
 export type CompleteSaleResult =
   | { ok: true; sale: Sale; warning?: string }
@@ -14,7 +14,7 @@ export const useSalesStore = defineStore('sales', () => {
   const productsStore = useProductsStore()
   const auth = useAuthStore()
 
-  async function completeSale(cart: CartItem[]): Promise<CompleteSaleResult> {
+  async function completeSale(cart: CartItem[], paymentMethod: PaymentMethod): Promise<CompleteSaleResult> {
     if (cart.length === 0) return { ok: false, error: 'The cart is empty.' }
     if (!auth.currentUser) return { ok: false, error: 'Your session has expired. Please sign in again.' }
     for (const item of cart) {
@@ -26,7 +26,7 @@ export const useSalesStore = defineStore('sales', () => {
     }
 
     try {
-      const sale = await salesApi.create({ items: cart })
+      const sale = await salesApi.create({ items: cart, paymentMethod })
       sales.value.unshift(sale)
       await productsStore.fetchAll()
       return {

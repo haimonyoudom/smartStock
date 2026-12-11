@@ -34,10 +34,13 @@ export interface Sale {
   businessId: string
   saleDate: string // ISO date-time
   totalAmount: number // USD
+  paymentMethod: PaymentMethod | null
   createdById: string // User id
   status: 'COMPLETED' | 'VOIDED'
   items: SaleItem[]
 }
+
+export type PaymentMethod = 'CASH' | 'KHQR' | 'BANK_TRANSFER' | 'CARD' | 'OTHER'
 
 export interface SaleItem {
   id: string

@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { useAuthStore } from '@/stores/auth'
-import type { Product, Sale } from '@/types'
+import type { PaymentMethod, Product, Sale } from '@/types'
 import { locale, useI18n } from '@/i18n'
 
 const auth = useAuthStore()
@@ -16,8 +16,11 @@ const error = ref<string | null>(null)
 // Draft inputs vs. the filter that is actually applied (Apply button)
 const fromDraft = ref('')
 const toDraft = ref('')
-const applied = ref({ from: '', to: '' })
+const paymentMethodDraft = ref('')
+const applied = ref({ from: '', to: '', paymentMethod: '' })
 const selectedId = ref<string | null>(null)
+
+const paymentMethods: (PaymentMethod | null)[] = ['CASH', 'KHQR', 'BANK_TRANSFER', 'CARD', 'OTHER', null]
 
 const rangeInvalid = computed(
   () => !!fromDraft.value && !!toDraft.value && fromDraft.value > toDraft.value,
@@ -33,7 +36,12 @@ const filteredSales = computed(() =>
   sales.value
     .filter((sale) => {
       const day = dayKey(sale.saleDate)
-      return (!applied.value.from || day >= applied.value.from) && (!applied.value.to || day <= applied.value.to)
+      return (!applied.value.from || day >= applied.value.from)
+        && (!applied.value.to || day <= applied.value.to)
+        && (!applied.value.paymentMethod
+          || (applied.value.paymentMethod === '__not_recorded__'
+            ? !sale.paymentMethod
+            : sale.paymentMethod === applied.value.paymentMethod))
     })
     .sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
 )
@@ -43,6 +51,28 @@ const completedSales = computed(() => filteredSales.value.filter((sale) => sale.
 const totalRevenue = computed(
   () => Math.round(completedSales.value.reduce((sum, sale) => sum + sale.totalAmount, 0) * 100) / 100,
 )
+
+function paymentMethodLabel(method: PaymentMethod | null) {
+  if (!method) return t('Not recorded')
+  const labels: Record<PaymentMethod, string> = {
+    CASH: t('Cash'),
+    KHQR: 'KHQR',
+    BANK_TRANSFER: t('Bank transfer'),
+    CARD: t('Card'),
+    OTHER: t('Other'),
+  }
+  return labels[method]
+}
+
+const paymentBreakdown = computed(() => paymentMethods.map((method) => {
+  const matchingSales = completedSales.value.filter((sale) => sale.paymentMethod === method)
+  return {
+    method,
+    label: paymentMethodLabel(method),
+    count: matchingSales.length,
+    total: matchingSales.reduce((sum, sale) => sum + sale.totalAmount, 0),
+  }
+}))
 
 const selectedSale = computed(() => filteredSales.value.find((s) => s.id === selectedId.value) ?? null)
 
@@ -65,13 +95,18 @@ async function loadSales() {
 
 function applyFilters() {
   if (rangeInvalid.value) return
-  applied.value = { from: fromDraft.value, to: toDraft.value }
+  applied.value = {
+    from: fromDraft.value,
+    to: toDraft.value,
+    paymentMethod: paymentMethodDraft.value,
+  }
 }
 
 function clearFilters() {
   fromDraft.value = ''
   toDraft.value = ''
-  applied.value = { from: '', to: '' }
+  paymentMethodDraft.value = ''
+  applied.value = { from: '', to: '', paymentMethod: '' }
 }
 
 function money(n: number) {
@@ -116,6 +151,19 @@ onMounted(loadSales)
             <label for="sales-to" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('TO') }}</label>
             <input id="sales-to" v-model="toDraft" class="form-control" type="date" />
           </div>
+          <div class="col-12 col-sm-auto">
+            <label for="sales-payment-method" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('Payment method') }}</label>
+            <select id="sales-payment-method" v-model="paymentMethodDraft" class="form-select">
+              <option value="">{{ t('All payment methods') }}</option>
+              <option
+                v-for="method in paymentMethods"
+                :key="method ?? 'not-recorded'"
+                :value="method ?? '__not_recorded__'"
+              >
+                {{ paymentMethodLabel(method) }}
+              </option>
+            </select>
+          </div>
           <div class="col-12 col-sm-auto d-flex gap-2">
             <button class="btn btn-primary flex-fill px-4" type="submit" :disabled="rangeInvalid">{{ t('Apply') }}</button>
             <button class="btn btn-outline-secondary" type="button" @click="clearFilters">{{ t('Clear') }}</button>
@@ -155,6 +203,18 @@ onMounted(loadSales)
           </div>
         </div>
       </div>
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+          <h2 class="mb-3" style="font-size: 16px; color: #172b4d">{{ t('Payment method breakdown') }}</h2>
+          <div class="row g-3">
+            <div v-for="entry in paymentBreakdown" :key="entry.method ?? 'not-recorded'" class="col-6 col-md-4 col-lg-2">
+              <span class="text-muted small d-block">{{ entry.label }}</span>
+              <strong class="d-block">{{ money(entry.total) }}</strong>
+              <small class="text-muted">{{ entry.count }} {{ t('sales') }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Sales transactions -->
       <div class="card border-0 shadow-sm">
@@ -166,7 +226,7 @@ onMounted(loadSales)
         </div>
 
         <p v-if="filteredSales.length === 0" class="text-muted px-4 pb-4 mb-0">
-          {{ t(sales.length === 0 ? 'No sales have been recorded yet.' : 'No sales match the selected date range.') }}
+          {{ t(sales.length === 0 ? 'No sales have been recorded yet.' : 'No sales match the selected filters.') }}
         </p>
 
         <div v-else class="table-responsive">
@@ -176,6 +236,7 @@ onMounted(loadSales)
                 <th class="text-uppercase text-muted small">{{ t('Date & time') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Receipt') }}</th>
                 <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Staff ID') }}</th>
+                <th class="text-uppercase text-muted small">{{ t('Payment method') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Total') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
                 <th class="text-uppercase text-muted small text-end text-md-start">{{ t('Details') }}</th>
@@ -188,6 +249,7 @@ onMounted(loadSales)
                 <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 120px" :title="sale.createdById">
                   {{ sale.createdById }}
                 </td>
+                <td style="font-size: 13px">{{ paymentMethodLabel(sale.paymentMethod) }}</td>
                 <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
                 <td>
                   <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
@@ -231,6 +293,10 @@ onMounted(loadSales)
               <div class="d-flex justify-content-between flex-wrap gap-1 small text-muted mb-3">
                 <span>{{ formatDate(selectedSale.saleDate) }}</span>
                 <span>{{ t('Staff ID') }}: {{ selectedSale.createdById }}</span>
+              </div>
+              <div class="small mb-3">
+                <span class="text-muted">{{ t('Payment method') }}:</span>
+                {{ paymentMethodLabel(selectedSale.paymentMethod) }}
               </div>
               <p v-if="selectedSale.items.length === 0" class="text-muted small mb-0">
                 {{ t('No item details recorded for this sale.') }}

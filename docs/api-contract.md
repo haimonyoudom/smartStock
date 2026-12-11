@@ -44,6 +44,7 @@ to restore stock while retaining their history.
 | `id` | string | Required in responses; system-generated and unique |
 | `saleDate` | string | Required; ISO 8601 date-time |
 | `totalAmount` | number | Required; calculated server-side, greater than `0`, maximum 2 decimal places |
+| `paymentMethod` | string or null | `CASH`, `KHQR`, `BANK_TRANSFER`, `CARD`, or `OTHER`; null is retained for historical sales |
 | `createdById` | string | Required; must reference the User who created the sale |
 | `status` | string | `COMPLETED` or `VOIDED` |
 
@@ -113,12 +114,14 @@ The resulting product stock cannot be negative.
 
 | Field | Type | Rules |
 | :--- | :--- | :--- |
+| `paymentMethod` | string | Required; one of `CASH`, `KHQR`, `BANK_TRANSFER`, `CARD`, or `OTHER` |
 | `items` | array | Required; at least one item |
 | `items[].productId` | string | Required; existing active Product |
 | `items[].quantity` | integer | Required; whole number from `1` to `100` |
 
 The server obtains prices from the products, calculates sale items and the
-total, deducts stock, and creates the related stock movements.
+total, deducts stock, and creates the related stock movements. The method is
+recorded as provided; selecting it does not process or verify a payment.
 
 ### Void sale
 
@@ -180,7 +183,7 @@ server from the product records:
   "createdById": "user-id",
   "saleDate": "2026-01-01T00:00:00.000Z",
   "totalAmount": 25,
-  "paymentMethod": null,
+  "paymentMethod": "CASH",
   "status": "COMPLETED",
   "items": [
     {
@@ -195,6 +198,8 @@ server from the product records:
   ]
 }
 ```
+
+Historical sales may still return `"paymentMethod": null`.
 
 Validation errors use NestJS's default exception shape; `message` is an array
 for DTO validation failures:
