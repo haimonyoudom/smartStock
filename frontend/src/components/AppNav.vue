@@ -30,13 +30,13 @@ watch(() => route.path, () => {
 <template>
   <!-- Mobile Header (Visible on < 992px) -->
   <header class="mobile-navbar d-lg-none">
-    <div class="d-flex align-items-center gap-2">
+    <RouterLink to="/" class="brand-link d-flex align-items-center gap-2 text-decoration-none" @click="closeMenu">
       <LogoPlaceholder inverted />
       <div>
         <strong class="d-block text-white" style="font-size: 15px; line-height: 1.1">Vendra</strong>
         <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 9px; max-width: 130px">{{ businessName ?? t('Inventory & Sales') }}</small>
       </div>
-    </div>
+    </RouterLink>
 
     <div class="d-flex align-items-center gap-2">
       <!-- Account Badge -->
@@ -73,25 +73,18 @@ watch(() => route.path, () => {
       <div class="mb-3"><LanguageSwitch /></div>
       <nav class="d-flex flex-column gap-1">
         <RouterLink
-          to="/"
-          class="sidebar-link nav-link d-flex align-items-center gap-2"
-          @click="closeMenu"
-        >
-          <span>○</span> {{ t('Landing page') }}
-        </RouterLink>
-        <RouterLink
           to="/products"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>●</span> {{ t('Products') }}
+          <img src="/product.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Products') }}
         </RouterLink>
         <RouterLink
           to="/new-sale"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> {{ t('New Sale') }}
+          <img src="/new-sale.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('New Sale') }}
         </RouterLink>
         <RouterLink
           v-if="role === 'OWNER'"
@@ -99,7 +92,7 @@ watch(() => route.path, () => {
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> {{ t('Admin') }}
+          <img src="/admin.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Admin') }}
         </RouterLink>
         <RouterLink
           v-if="role === 'OWNER'"
@@ -107,14 +100,14 @@ watch(() => route.path, () => {
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> {{ t('Alerts') }}
+          <img src="/alert.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Alerts') }}
         </RouterLink>
         <RouterLink
           to="/sales"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span>○</span> {{ t('Sales') }}
+          <img src="/sales.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Sales') }}
         </RouterLink>
       </nav>
 
@@ -130,10 +123,10 @@ watch(() => route.path, () => {
         </button>
         <button
           type="button"
-          class="sidebar-link btn btn-link nav-link w-100 text-start text-danger"
+          class="sidebar-link btn btn-link nav-link w-100 text-start text-danger d-flex align-items-center gap-2"
           @click="emit('logout'); closeMenu()"
         >
-          🚪 &nbsp; {{ t('Log out') }}
+          <img src="/logout.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Log out') }}
         </button>
       </div>
     </div>
@@ -142,44 +135,41 @@ watch(() => route.path, () => {
   <!-- Desktop Sidebar (Visible on >= 992px) -->
   <aside class="sidebar d-none d-lg-flex">
     <!-- Brand -->
-    <div class="sidebar-brand d-flex align-items-center gap-2 px-3 py-3">
+    <RouterLink to="/" class="sidebar-brand brand-link d-flex align-items-center gap-2 px-3 py-3 text-decoration-none">
       <LogoPlaceholder inverted />
       <div>
         <strong class="d-block text-white" style="font-size: 17px">Vendra</strong>
         <small class="d-block text-truncate" style="color: #bdcbe2; font-size: 10px; max-width: 130px">{{ businessName ?? t('Inventory & Sales') }}</small>
       </div>
-    </div>
+    </RouterLink>
 
     <!-- Nav links -->
     <nav class="d-flex flex-column gap-1 px-2 mt-4 flex-grow-1">
-      <RouterLink to="/" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>○</span> {{ t('Landing page') }}
-      </RouterLink>
       <RouterLink to="/products" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>●</span> {{ t('Products') }}
+        <img src="/product.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Products') }}
       </RouterLink>
       <RouterLink to="/new-sale" class="sidebar-link nav-link d-flex align-items-center gap-2">
-        <span>○</span> {{ t('New Sale') }}
+        <img src="/new-sale.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('New Sale') }}
       </RouterLink>
       <RouterLink
         v-if="role === 'OWNER'"
         to="/admin"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> {{ t('Admin') }}
+        <img src="/admin.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Admin') }}
       </RouterLink>
       <RouterLink
         v-if="role === 'OWNER'"
         to="/alerts"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> {{ t('Alerts') }}
+        <img src="/alert.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Alerts') }}
       </RouterLink>
       <RouterLink
         to="/sales"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span>○</span> {{ t('Sales') }}
+        <img src="/sales.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Sales') }}
       </RouterLink>
     </nav>
 
@@ -192,11 +182,11 @@ watch(() => route.path, () => {
       </button>
       <button
         type="button"
-        class="sidebar-link btn btn-link nav-link w-100 text-start"
+        class="sidebar-link btn btn-link nav-link w-100 text-start d-flex align-items-center gap-2"
         style="color: #b7c8e5"
         @click="emit('logout')"
       >
-        {{ t('Log out') }}
+        <img src="/logout.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Log out') }}
       </button>
     </div>
   </aside>
@@ -237,6 +227,30 @@ watch(() => route.path, () => {
   color: #3867ed;
   font-weight: 700;
   font-size: 12px;
+}
+
+.brand-link {
+  border-radius: 10px;
+  transition: opacity 0.15s ease;
+}
+
+.brand-link:hover {
+  opacity: 0.9;
+}
+
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+
+.sidebar-link:hover .nav-icon,
+.sidebar-link.router-link-active .nav-icon {
+  opacity: 1;
 }
 
 .sidebar-link {

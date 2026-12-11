@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -9,6 +9,7 @@ import router from '@/router'
 const auth = useAuthStore()
 const route = useRoute()
 const { t } = useI18n()
+const showChrome = computed(() => Boolean(auth.currentUser && route.name !== 'landing'))
 
 watch(() => auth.sessionExpired, async (expired) => {
   if (expired && !route.meta.public) {
@@ -24,10 +25,10 @@ async function logout() {
 
 <template>
   <div class="app-layout">
-    <AppNav v-if="auth.currentUser && route.name !== 'landing'" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
+    <AppNav v-if="showChrome && auth.currentUser" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
 
     <!-- Desktop Topbar (Hidden on mobile < 992px) -->
-    <header v-if="auth.currentUser && route.name !== 'landing'" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
+    <header v-if="showChrome && auth.currentUser" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
       <div class="global-search">
         <input
           type="text"
@@ -48,7 +49,7 @@ async function logout() {
       </div>
     </header>
 
-    <main :class="route.name === 'landing' ? 'landing-content' : 'main-content'">
+    <main :class="showChrome ? 'main-content' : 'landing-content'">
       <RouterView />
     </main>
   </div>
