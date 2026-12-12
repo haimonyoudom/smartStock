@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNav from '@/components/AppNav.vue'
+import GlobalSearch from '@/components/GlobalSearch.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from '@/i18n'
 import router from '@/router'
@@ -27,15 +28,13 @@ async function logout() {
   <div class="app-layout">
     <AppNav v-if="showChrome && auth.currentUser" :user-name="auth.currentUser.name" :business-name="auth.currentUser.business.name" :role="auth.currentUser.role" @logout="logout" />
 
-    <!-- Desktop Topbar (Hidden on mobile < 992px) -->
+    <div v-if="showChrome" class="mobile-search-bar d-lg-none">
+      <GlobalSearch input-id="global-search-mobile" />
+    </div>
+
     <header v-if="showChrome && auth.currentUser" class="topbar d-none d-lg-flex justify-content-between align-items-center px-4 shadow-sm">
-      <div class="global-search">
-        <input
-          type="text"
-          class="form-control"
-          :placeholder="`⌕   ${t('Search products, SKU, or sales...')}`"
-          readonly
-        />
+      <div class="topbar-search">
+        <GlobalSearch input-id="global-search-desktop" />
       </div>
       <div class="d-flex align-items-center gap-3">
         <div class="d-flex align-items-center gap-2">
@@ -83,8 +82,19 @@ body {
   border-bottom: 1px solid #e9edf4;
 }
 
-.global-search {
+.topbar-search {
   width: min(480px, 55%);
+}
+
+.mobile-search-bar {
+  position: fixed;
+  z-index: 1020;
+  top: 58px;
+  right: 0;
+  left: 0;
+  padding: 8px 14px;
+  background: #fff;
+  border-bottom: 1px solid #e9edf4;
 }
 
 .avatar {
@@ -120,13 +130,13 @@ body {
 @media (max-width: 991px) {
   .main-content {
     margin-left: 0;
-    padding: 74px 16px 32px;
+    padding: 126px 16px 32px;
   }
 }
 
 @media (max-width: 575px) {
   .main-content {
-    padding: 70px 12px 28px;
+    padding: 126px 12px 28px;
   }
 }
 </style>

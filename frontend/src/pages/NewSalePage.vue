@@ -7,7 +7,7 @@ import ProductSelect from '@/components/ProductSelect.vue'
 import CartTable from '@/components/CartTable.vue'
 import SaleSummary from '@/components/SaleSummary.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
-import type { CartItem, CartLine, PaymentMethod } from '@/types'
+import type { CartItem, CartLine, PaymentMethod, Sale } from '@/types'
 import { useI18n } from '@/i18n'
 
 const productsStore = useProductsStore()
@@ -17,7 +17,8 @@ const { status: productsStatus, error: productsError } = storeToRefs(productsSto
 
 const cart = ref<CartItem[]>([])
 const errorMessage = ref<string | null>(null)
-const successMessage = ref<string | null>(null)
+const warningMessage = ref<string | null>(null)
+const savedSale = ref<Sale | null>(null)
 const saving = ref(false)
 const paymentMethod = ref<PaymentMethod | ''>('')
 
@@ -45,7 +46,8 @@ const total = computed(() =>
 
 function onAdd(productId: string) {
   errorMessage.value = null
-  successMessage.value = null
+  warningMessage.value = null
+  savedSale.value = null
 
   const product = productsStore.products.find(
     (p) => p.id === productId,
@@ -97,10 +99,12 @@ async function onComplete() {
   if (result.ok) {
     cart.value = []
     errorMessage.value = null
-    successMessage.value = `${t('Sale')} #${result.sale.saleNumber} ${t('saved.')} ${t('Payment method')}: ${paymentMethodLabel(result.sale.paymentMethod)}. ${t('Total')} $${result.sale.totalAmount.toFixed(2)}.${result.warning ? ` ${result.warning}` : ''}`
+    savedSale.value = result.sale
     paymentMethod.value = ''
+    warningMessage.value = result.warning ?? null
   } else {
-    successMessage.value = null
+    savedSale.value = null
+    warningMessage.value = null
     errorMessage.value = result.error
   }
 }
@@ -116,6 +120,14 @@ function paymentMethodLabel(method: PaymentMethod | null) {
   }
   return labels[method]
 }
+
+function productName(productId: string) {
+  return productsStore.products.find((product) => product.id === productId)?.name ?? t('Unknown product')
+}
+
+function printReceipt() {
+  window.print()
+}
 </script>
 
 <template>
@@ -125,8 +137,43 @@ function paymentMethodLabel(method: PaymentMethod | null) {
       {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
     <ErrorBanner :message="errorMessage" />
-    <div v-if="successMessage" class="alert alert-success py-2 mb-3 small" role="alert">
-      {{ successMessage }}
+    <div v-if="warningMessage" class="alert alert-warning py-2 mb-3 small" role="status">
+      {{ warningMessage }}
+    </div>
+    <div v-if="savedSale" class="card border-success shadow-sm mb-3 receipt-print" role="status">
+      <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+          <div>
+            <h2 class="h5 text-success mb-1">{{ t('Sale recorded') }}</h2>
+            <p class="mb-0 small text-muted">{{ t('Receipt') }} #{{ savedSale.saleNumber }}</p>
+          </div>
+          <button class="btn btn-sm btn-outline-primary no-print" type="button" @click="printReceipt">
+            {{ t('Print receipt') }}
+          </button>
+        </div>
+        <div class="d-flex flex-wrap gap-3 small mb-3">
+          <span><span class="text-muted">{{ t('Date & time') }}:</span> {{ new Date(savedSale.saleDate).toLocaleString() }}</span>
+          <span><span class="text-muted">{{ t('Payment method') }}:</span> {{ paymentMethodLabel(savedSale.paymentMethod) }}</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-2">
+            <thead>
+              <tr><th>{{ t('Item') }}</th><th class="text-center">{{ t('Qty') }}</th><th class="text-end">{{ t('Subtotal') }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in savedSale.items" :key="item.id">
+                <td>{{ productName(item.productId) }} <small class="text-muted">{{ `$${item.unitPrice.toFixed(2)} ${t('each')}` }}</small></td>
+                <td class="text-center">{{ item.quantity }}</td>
+                <td class="text-end">{{ `$${item.subtotal.toFixed(2)}` }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr><th colspan="2">{{ t('Total') }}</th><th class="text-end">{{ `$${savedSale.totalAmount.toFixed(2)}` }}</th></tr>
+            </tfoot>
+          </table>
+        </div>
+        <p class="text-muted small mb-0">{{ t('Selecting a method records it only; no payment is processed.') }}</p>
+      </div>
     </div>
 
     <div class="row g-3 align-items-start">
@@ -182,7 +229,7 @@ function paymentMethodLabel(method: PaymentMethod | null) {
               {{ t('Selecting a method records it only; no payment is processed.') }}
             </p>
             <p class="text-muted small text-center mt-2 mb-0" style="font-size: 11px">
-              {{ saving ? t('Saving stock changes...') : t('Stock updates after successful checkout.') }}
+              {{ saving ? t('Saving stock changes...') : t('Stock updates when the sale is saved.') }}
             </p>
           </div>
         </div>
@@ -199,6 +246,27 @@ function paymentMethodLabel(method: PaymentMethod | null) {
 @media (min-width: 768px) {
   .page-title {
     font-size: 26px;
+  }
+}
+</style>
+
+<style>
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .receipt-print,
+  .receipt-print * {
+    visibility: visible !important;
+  }
+  .receipt-print {
+    position: absolute;
+    inset: 0;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
   }
 }
 </style>

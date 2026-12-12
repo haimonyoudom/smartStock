@@ -7,6 +7,8 @@ const router = createRouter({
     { path: '/', name: 'landing', component: () => import('@/pages/LandingPage.vue'), meta: { public: true } },
     { path: '/login', name: 'login', component: () => import('@/pages/LoginPage.vue'), meta: { public: true, guestOnly: true } },
     { path: '/register', name: 'register', component: () => import('@/pages/RegisterPage.vue'), meta: { public: true, guestOnly: true } },
+    { path: '/dashboard', name: 'dashboard', meta: { ownerOnly: true },
+      component: () => import('@/pages/DashboardPage.vue') },
     { path: '/products', name: 'products',
       component: () => import('@/pages/ProductsPage.vue') },
     { path: '/admin', name: 'admin', meta: { ownerOnly: true },
@@ -27,8 +29,11 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
   return auth.restoreSession().then(() => {
+    if (to.name === 'landing' && auth.currentUser) {
+      return { name: auth.currentUser.role === 'OWNER' ? 'dashboard' : 'new-sales' }
+    }
     if (to.meta.guestOnly && auth.currentUser) {
-      return { name: 'products' }
+      return { name: auth.currentUser.role === 'OWNER' ? 'dashboard' : 'new-sales' }
     }
     if (!to.meta.public && !auth.currentUser) {
       return { name: 'login', query: { redirect: to.fullPath } }

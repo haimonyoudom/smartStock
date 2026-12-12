@@ -22,6 +22,9 @@ onMounted(() => productsStore.fetchAll())
 const lowStockProducts = computed(() =>
   productsStore.products.filter((p) => p.active && p.stockQuantity <= p.lowStockThreshold),
 )
+const outOfStockProducts = computed(() =>
+  lowStockProducts.value.filter((product) => product.stockQuantity === 0),
+)
 
 const adjustingProduct = computed(
   () => productsStore.products.find((p) => p.id === adjustingProductId.value) ?? null,
@@ -61,43 +64,53 @@ function onCancel() {
       {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
 
-    <p v-if="productsStatus === 'loading'" class="text-muted">{{ t('Loading alerts...') }}</p>
+    <div v-if="productsStatus === 'loading'" class="text-muted" role="status">{{ t('Loading alerts...') }}</div>
     <ErrorBanner v-else-if="productsStatus === 'error'" :message="productsError" />
 
-    <!-- Alert banner -->
-    <div class="alert alert-danger d-flex align-items-start align-items-sm-center gap-3 mb-3 p-3" role="alert">
-      <span
-        class="d-grid rounded-circle flex-shrink-0 text-white fw-bold"
-        style="width: 40px; height: 40px; place-items: center; background: #d9364f; font-size: 20px"
-      >!</span>
-      <div>
-        <strong style="font-size: 15px">{{ lowStockProducts.length }} {{ t('products need attention') }}</strong>
-        <p class="mb-0 mt-1" style="font-size: 12px">
-          {{ t('Stock is at or below its low-stock threshold. Adjust stock to keep sales moving.') }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Low-stock table card -->
-    <div class="card border-0 shadow-sm">
-      <div class="card-body pb-0">
-        <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-          <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Low-stock products') }}</h2>
-          <span class="text-muted" style="font-size: 12px">{{ t('Sorted by lowest stock') }}</span>
+    <template v-else>
+      <div class="row g-3 mb-3">
+        <div class="col-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+              <span class="text-muted small">{{ t('Low-stock products') }}</span>
+              <strong class="d-block fs-3 text-warning">{{ lowStockProducts.length }}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+              <span class="text-muted small">{{ t('Out of stock') }}</span>
+              <strong class="d-block fs-3 text-danger">{{ outOfStockProducts.length }}</strong>
+            </div>
+          </div>
         </div>
       </div>
-      <LowStockTable :products="lowStockProducts" @adjust="onAdjust" />
-    </div>
 
-    <ErrorBanner :message="errorMessage" />
-    <StockAdjustModal
-      v-if="adjustingProduct"
-      :product="adjustingProduct"
-      :pending="savingStock"
-      :server-error="errorMessage?.includes('Could not save') ? errorMessage : null"
-      @save="onSave"
-      @cancel="onCancel"
-    />
+      <p v-if="lowStockProducts.length > 0" class="alert alert-warning" role="status">
+        {{ t('Stock is at or below its low-stock threshold. Adjust stock to keep sales moving.') }}
+      </p>
+      <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">{{ errorMessage }}</div>
+
+      <div class="card border-0 shadow-sm">
+        <div class="card-body pb-0">
+          <div class="d-flex justify-content-between align-items-center mb-3 px-1">
+            <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Low-stock products') }}</h2>
+            <span class="text-muted" style="font-size: 12px">{{ t('Sorted by lowest stock') }}</span>
+          </div>
+        </div>
+        <LowStockTable :products="lowStockProducts" @adjust="onAdjust" />
+      </div>
+
+      <StockAdjustModal
+        v-if="adjustingProduct"
+        :product="adjustingProduct"
+        :pending="savingStock"
+        :server-error="errorMessage?.includes('Could not save') ? errorMessage : null"
+        @save="onSave"
+        @cancel="onCancel"
+      />
+    </template>
   </section>
 </template>
 

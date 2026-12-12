@@ -1,24 +1,34 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
+import { usersApi, type UserSummary } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 import type { PaymentMethod, Product, Sale } from '@/types'
 import { locale, useI18n } from '@/i18n'
 
+type TrendPeriod = 'daily' | 'weekly' | 'monthly'
+
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 const sales = ref<Sale[]>([])
 const products = ref<Product[]>([])
+const users = ref<UserSummary[]>([])
 const status = ref<'loading' | 'success' | 'error'>('loading')
 const error = ref<string | null>(null)
+const usersError = ref<string | null>(null)
 
 // Draft inputs vs. the filter that is actually applied (Apply button)
 const fromDraft = ref('')
 const toDraft = ref('')
 const paymentMethodDraft = ref('')
-const applied = ref({ from: '', to: '', paymentMethod: '' })
+const searchDraft = ref('')
+const applied = ref({ from: '', to: '', paymentMethod: '', search: '' })
 const selectedId = ref<string | null>(null)
+const trendPeriod = ref<TrendPeriod>('daily')
 
 const paymentMethods: (PaymentMethod | null)[] = ['CASH', 'KHQR', 'BANK_TRANSFER', 'CARD', 'OTHER', null]
 
@@ -42,6 +52,8 @@ const filteredSales = computed(() =>
           || (applied.value.paymentMethod === '__not_recorded__'
             ? !sale.paymentMethod
             : sale.paymentMethod === applied.value.paymentMethod))
+        && (!applied.value.search
+          || `${sale.saleNumber} ${sale.id} ${cashierName(sale)}`.toLocaleLowerCase().includes(applied.value.search))
     })
     .sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
 )
@@ -51,6 +63,64 @@ const completedSales = computed(() => filteredSales.value.filter((sale) => sale.
 const totalRevenue = computed(
   () => Math.round(completedSales.value.reduce((sum, sale) => sum + sale.totalAmount, 0) * 100) / 100,
 )
+const averageTransaction = computed(
+  () => completedSales.value.length ? totalRevenue.value / completedSales.value.length : 0,
+)
+const todayRevenue = computed(() => {
+  const today = dayKey(new Date().toISOString())
+  return sales.value
+    .filter((sale) => sale.status === 'COMPLETED' && dayKey(sale.saleDate) === today)
+    .reduce((sum, sale) => sum + sale.totalAmount, 0)
+})
+
+function weekStart(date: Date) {
+  const start = new Date(date)
+  start.setHours(0, 0, 0, 0)
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+  return start
+}
+
+const trendPoints = computed(() => {
+  const count = trendPeriod.value === 'daily' ? 7 : trendPeriod.value === 'weekly' ? 8 : 12
+  const today = new Date()
+  const buckets = Array.from({ length: count }, (_, index) => {
+    if (trendPeriod.value === 'monthly') return new Date(today.getFullYear(), today.getMonth() - (count - index - 1), 1)
+    const date = trendPeriod.value === 'weekly' ? weekStart(today) : new Date(today)
+    date.setDate(date.getDate() - (count - index - 1) * (trendPeriod.value === 'weekly' ? 7 : 1))
+    date.setHours(0, 0, 0, 0)
+    return date
+  })
+  return buckets.map((date) => {
+    const amount = completedSales.value.reduce((sum, sale) => {
+      const saleDate = new Date(sale.saleDate)
+      const matches = trendPeriod.value === 'monthly'
+        ? saleDate.getFullYear() === date.getFullYear() && saleDate.getMonth() === date.getMonth()
+        : trendPeriod.value === 'weekly'
+          ? localDateInput(weekStart(saleDate)) === localDateInput(date)
+          : dayKey(sale.saleDate) === localDateInput(date)
+      return matches ? sum + sale.totalAmount : sum
+    }, 0)
+    return {
+      amount,
+      label: date.toLocaleDateString(locale.value === 'kh' ? 'km-KH' : 'en-US', {
+        ...(trendPeriod.value === 'daily' ? { weekday: 'short' as const } : { month: 'short' as const }),
+        ...(trendPeriod.value !== 'monthly' ? { day: 'numeric' as const } : {}),
+      }),
+    }
+  })
+})
+
+const trendCoordinates = computed(() => {
+  const maxAmount = Math.max(...trendPoints.value.map((point) => point.amount), 1)
+  const lastIndex = Math.max(trendPoints.value.length - 1, 1)
+  return trendPoints.value.map((point, index) => ({
+    ...point,
+    x: 24 + (index / lastIndex) * 632,
+    y: 145 - (point.amount / maxAmount) * 120,
+  }))
+})
+
+const trendPolyline = computed(() => trendCoordinates.value.map(({ x, y }) => `${x},${y}`).join(' '))
 
 function paymentMethodLabel(method: PaymentMethod | null) {
   if (!method) return t('Not recorded')
@@ -74,11 +144,12 @@ const paymentBreakdown = computed(() => paymentMethods.map((method) => {
   }
 }))
 
-const selectedSale = computed(() => filteredSales.value.find((s) => s.id === selectedId.value) ?? null)
+const selectedSale = computed(() => sales.value.find((s) => s.id === selectedId.value) ?? null)
 
 async function loadSales() {
   status.value = 'loading'
   error.value = null
+  usersError.value = null
   try {
     const [saleRecords, productRecords] = await Promise.all([
       salesApi.list(),
@@ -86,6 +157,15 @@ async function loadSales() {
     ])
     sales.value = saleRecords
     products.value = productRecords
+    if (auth.currentUser?.role === 'OWNER') {
+      try {
+        users.value = await usersApi.list()
+      } catch (cause) {
+        usersError.value = cause instanceof Error ? cause.message : t('Could not load cashier names.')
+      }
+    } else {
+      users.value = []
+    }
     status.value = 'success'
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('Could not load sales.')
@@ -99,6 +179,7 @@ function applyFilters() {
     from: fromDraft.value,
     to: toDraft.value,
     paymentMethod: paymentMethodDraft.value,
+    search: searchDraft.value.trim().toLocaleLowerCase(),
   }
 }
 
@@ -106,7 +187,29 @@ function clearFilters() {
   fromDraft.value = ''
   toDraft.value = ''
   paymentMethodDraft.value = ''
-  applied.value = { from: '', to: '', paymentMethod: '' }
+  searchDraft.value = ''
+  applied.value = { from: '', to: '', paymentMethod: '', search: '' }
+}
+
+function localDateInput(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function setDatePreset(period: TrendPeriod) {
+  const to = new Date()
+  let from: Date
+  if (period === 'daily') {
+    from = new Date(to)
+    from.setDate(from.getDate() - 6)
+  } else if (period === 'weekly') {
+    from = weekStart(to)
+    from.setDate(from.getDate() - 49)
+  } else {
+    from = new Date(to.getFullYear(), to.getMonth() - 11, 1)
+  }
+  fromDraft.value = localDateInput(from)
+  toDraft.value = localDateInput(to)
+  applyFilters()
 }
 
 function money(n: number) {
@@ -127,6 +230,37 @@ function productName(productId: string) {
   return products.value.find((product) => product.id === productId)?.name ?? t('Unknown product')
 }
 
+function cashierName(sale: Sale) {
+  if (sale.createdById === auth.currentUser?.id) return auth.currentUser.name
+  return users.value.find((user) => user.id === sale.createdById)?.name ?? sale.createdById
+}
+
+function openDetails(saleId: string) {
+  selectedId.value = saleId
+  void router.replace({ query: { ...route.query, saleId } })
+}
+
+function closeDetails() {
+  selectedId.value = null
+  if (route.query.saleId) {
+    const query = { ...route.query }
+    delete query.saleId
+    void router.replace({ query })
+  }
+}
+
+function printReceipt() {
+  window.print()
+}
+
+watch(
+  () => route.query.saleId,
+  (saleId) => {
+    selectedId.value = typeof saleId === 'string' ? saleId : null
+  },
+  { immediate: true },
+)
+
 onMounted(loadSales)
 </script>
 
@@ -141,8 +275,17 @@ onMounted(loadSales)
         <div>
           <h2 class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Filter sales') }}</h2>
           <p class="mb-0 text-muted" style="font-size: 12px">{{ t('Choose a date range to review transactions.') }}</p>
+          <div class="btn-group btn-group-sm mt-2" role="group" :aria-label="t('Quick date range')">
+            <button class="btn btn-outline-secondary" type="button" @click="setDatePreset('daily')">{{ t('Daily') }}</button>
+            <button class="btn btn-outline-secondary" type="button" @click="setDatePreset('weekly')">{{ t('Weekly') }}</button>
+            <button class="btn btn-outline-secondary" type="button" @click="setDatePreset('monthly')">{{ t('Monthly') }}</button>
+          </div>
         </div>
         <form class="row g-2 align-items-end" @submit.prevent="applyFilters">
+          <div class="col-12 col-sm-auto">
+            <label for="sales-search" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('Search transactions') }}</label>
+            <input id="sales-search" v-model="searchDraft" class="form-control" type="search" :placeholder="t('Receipt or cashier')" />
+          </div>
           <div class="col-6 col-sm-auto">
             <label for="sales-from" class="form-label text-muted mb-1" style="font-size: 11px">{{ t('FROM') }}</label>
             <input id="sales-from" v-model="fromDraft" class="form-control" type="date" />
@@ -182,9 +325,20 @@ onMounted(loadSales)
     </div>
 
     <template v-else>
+      <div v-if="usersError" class="alert alert-warning py-2 small" role="status">
+        {{ t('Cashier names could not be loaded.') }} {{ usersError }}
+      </div>
       <!-- Summary cards -->
       <div class="row g-3 mb-3">
-        <div class="col-12 col-sm-6">
+        <div class="col-12 col-sm-6 col-xl-3">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+              <span class="text-muted small">{{ t("Today's revenue") }}</span>
+              <strong class="d-block summary-number">{{ money(todayRevenue) }}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
               <span class="text-muted small">
@@ -194,7 +348,7 @@ onMounted(loadSales)
             </div>
           </div>
         </div>
-        <div class="col-12 col-sm-6">
+        <div class="col-12 col-sm-6 col-xl-3">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
               <span class="text-muted small">{{ t('Completed receipts') }}</span>
@@ -202,7 +356,63 @@ onMounted(loadSales)
             </div>
           </div>
         </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+              <span class="text-muted small">{{ t('Average transaction') }}</span>
+              <strong class="d-block summary-number">{{ money(averageTransaction) }}</strong>
+            </div>
+          </div>
+        </div>
       </div>
+      <section class="card border-0 shadow-sm mb-3" aria-labelledby="sales-trend-heading">
+        <div class="card-body">
+          <div class="d-flex flex-column flex-sm-row justify-content-between gap-2 mb-3">
+            <div>
+              <h2 id="sales-trend-heading" class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Revenue trend') }}</h2>
+              <p class="text-muted small mb-0">{{ t('Completed sales in the selected filters') }}</p>
+            </div>
+            <label class="small">
+              <span class="visually-hidden">{{ t('Revenue interval') }}</span>
+              <select v-model="trendPeriod" class="form-select form-select-sm">
+                <option value="daily">{{ t('Daily') }}</option>
+                <option value="weekly">{{ t('Weekly') }}</option>
+                <option value="monthly">{{ t('Monthly') }}</option>
+              </select>
+            </label>
+          </div>
+          <div v-if="completedSales.length === 0" class="empty-trend text-muted">
+            {{ t('No completed sales to chart yet.') }}
+          </div>
+          <template v-else>
+            <div class="trend-chart-wrap">
+              <svg
+                class="trend-chart"
+                viewBox="0 0 680 170"
+                role="img"
+                :aria-label="t('Revenue trend chart')"
+                preserveAspectRatio="none"
+              >
+                <line x1="24" y1="145" x2="656" y2="145" stroke="#e5eaf2" />
+                <polyline :points="trendPolyline" fill="none" stroke="#3867ed" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <circle
+                  v-for="(point, index) in trendCoordinates"
+                  :key="`${point.label}-${index}`"
+                  :cx="point.x"
+                  :cy="point.y"
+                  r="4"
+                  fill="#3867ed"
+                >
+                  <title>{{ point.label }}: {{ money(point.amount) }}</title>
+                </circle>
+              </svg>
+            </div>
+            <div class="trend-labels" aria-hidden="true">
+              <span v-for="(point, index) in trendPoints" :key="index">{{ point.label }}</span>
+            </div>
+          </template>
+        </div>
+      </section>
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
           <h2 class="mb-3" style="font-size: 16px; color: #172b4d">{{ t('Payment method breakdown') }}</h2>
@@ -235,7 +445,7 @@ onMounted(loadSales)
               <tr>
                 <th class="text-uppercase text-muted small">{{ t('Date & time') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Receipt') }}</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Staff ID') }}</th>
+                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Cashier') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Payment method') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Total') }}</th>
                 <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
@@ -243,11 +453,11 @@ onMounted(loadSales)
               </tr>
             </thead>
             <tbody>
-              <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="selectedId = sale.id">
+              <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="openDetails(sale.id)">
                 <td class="text-nowrap" style="font-size: 13px">{{ formatDate(sale.saleDate) }}</td>
                 <td style="font-size: 13px">{{ receipt(sale) }}</td>
-                <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 120px" :title="sale.createdById">
-                  {{ sale.createdById }}
+                <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 150px" :title="cashierName(sale)">
+                  {{ cashierName(sale) }}
                 </td>
                 <td style="font-size: 13px">{{ paymentMethodLabel(sale.paymentMethod) }}</td>
                 <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
@@ -261,7 +471,7 @@ onMounted(loadSales)
                     class="btn btn-link btn-sm p-0"
                     style="font-size: 12px"
                     type="button"
-                    @click.stop="selectedId = sale.id"
+                    @click.stop="openDetails(sale.id)"
                   >
                     {{ t('View details →') }}
                   </button>
@@ -281,22 +491,24 @@ onMounted(loadSales)
         tabindex="-1"
         role="dialog"
         aria-modal="true"
-        @click.self="selectedId = null"
+        @click.self="closeDetails"
       >
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 480px; width: 92vw">
           <div class="modal-content bg-white shadow-lg border rounded-3 overflow-hidden">
             <div class="modal-header bg-white px-4 py-3">
               <h5 class="modal-title fw-bold mb-0">{{ t('Receipt') }} {{ receipt(selectedSale) }}</h5>
-              <button type="button" class="btn-close" :aria-label="t('Close')" @click="selectedId = null"></button>
+              <button type="button" class="btn-close" :aria-label="t('Close')" @click="closeDetails"></button>
             </div>
             <div class="modal-body bg-white p-4">
               <div class="d-flex justify-content-between flex-wrap gap-1 small text-muted mb-3">
                 <span>{{ formatDate(selectedSale.saleDate) }}</span>
-                <span>{{ t('Staff ID') }}: {{ selectedSale.createdById }}</span>
+                <span>{{ t('Cashier') }}: {{ cashierName(selectedSale) }}</span>
               </div>
-              <div class="small mb-3">
-                <span class="text-muted">{{ t('Payment method') }}:</span>
-                {{ paymentMethodLabel(selectedSale.paymentMethod) }}
+              <div class="d-flex flex-wrap gap-2 small mb-3">
+                <span class="badge" :class="selectedSale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
+                  {{ t(selectedSale.status) }}
+                </span>
+                <span>{{ t('Payment method') }}: {{ paymentMethodLabel(selectedSale.paymentMethod) }}</span>
               </div>
               <p v-if="selectedSale.items.length === 0" class="text-muted small mb-0">
                 {{ t('No item details recorded for this sale.') }}
@@ -323,7 +535,10 @@ onMounted(loadSales)
             </div>
             <div class="modal-footer bg-white px-4 py-3 justify-content-between">
               <strong>{{ t('Total') }} {{ money(selectedSale.totalAmount) }}</strong>
-              <button type="button" class="btn btn-outline-secondary" @click="selectedId = null">{{ t('Close') }}</button>
+              <div class="d-flex gap-2">
+                <button class="btn btn-outline-primary no-print" type="button" @click="printReceipt">{{ t('Print receipt') }}</button>
+                <button type="button" class="btn btn-outline-secondary no-print" @click="closeDetails">{{ t('Close') }}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -353,6 +568,66 @@ td {
 
 tbody tr[role='button'] {
   cursor: pointer;
+}
+
+@media print {
+  :global(body *) {
+    visibility: hidden !important;
+  }
+  .sales-backdrop,
+  .sales-backdrop * {
+    visibility: visible !important;
+  }
+  .sales-backdrop {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+  }
+
+  .trend-chart-wrap {
+    overflow: hidden;
+  }
+
+  .trend-chart {
+    display: block;
+    width: 100%;
+    height: 170px;
+    overflow: visible;
+  }
+
+  .trend-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    color: #748198;
+    font-size: 10px;
+  }
+
+  .trend-labels span {
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+  }
+
+  .empty-trend {
+    display: grid;
+    min-height: 170px;
+    place-items: center;
+    border-radius: 8px;
+    background: #f7f9fc;
+  }
+  .sales-backdrop .modal-dialog {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0;
+  }
+  .sales-backdrop .modal-content {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
 
 .sales-backdrop {

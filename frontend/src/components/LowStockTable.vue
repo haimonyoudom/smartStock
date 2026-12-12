@@ -13,7 +13,7 @@ const emit = defineEmits<{ adjust: [product: Product] }>()
       <thead class="table-light">
         <tr>
           <th class="text-uppercase text-muted small">{{ t('Product') }}</th>
-          <th class="text-uppercase text-muted small d-none d-md-table-cell">{{ t('SKU') }}</th>
+          <th class="text-uppercase text-muted small">{{ t('SKU') }}</th>
           <th class="text-uppercase text-muted small">{{ t('Current stock') }}</th>
           <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Threshold') }}</th>
           <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
@@ -22,11 +22,19 @@ const emit = defineEmits<{ adjust: [product: Product] }>()
       </thead>
       <tbody>
         <tr v-for="product in products" :key="product.id">
-          <td style="font-size: 13px"><strong class="text-dark">{{ product.name }}</strong></td>
-          <td class="d-none d-md-table-cell" style="font-size: 13px">{{ product.sku }}</td>
+          <td style="font-size: 13px">
+            <RouterLink :to="{ name: 'product-detail', params: { id: product.id } }" class="fw-semibold text-decoration-none">
+              {{ product.name }}
+            </RouterLink>
+          </td>
+          <td style="font-size: 13px">{{ product.sku }}</td>
           <td style="font-size: 13px" class="fw-bold text-danger">{{ product.stockQuantity }}</td>
           <td class="d-none d-sm-table-cell" style="font-size: 13px">{{ product.lowStockThreshold }}</td>
-          <td><span class="badge bg-danger">{{ t('Low stock') }}</span></td>
+          <td>
+            <span class="badge" :class="product.stockQuantity === 0 ? 'text-bg-danger' : 'text-bg-warning'">
+              {{ product.stockQuantity === 0 ? t('Out of stock') : t('Low stock') }}
+            </span>
+          </td>
           <td class="text-end text-sm-start">
             <button
               type="button"

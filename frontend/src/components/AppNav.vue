@@ -73,6 +73,14 @@ watch(() => route.path, () => {
       <div class="mb-3"><LanguageSwitch /></div>
       <nav class="d-flex flex-column gap-1">
         <RouterLink
+          v-if="role === 'OWNER'"
+          to="/dashboard"
+          class="sidebar-link nav-link d-flex align-items-center gap-2"
+          @click="closeMenu"
+        >
+          <span class="nav-icon-text" aria-hidden="true">⌂</span> {{ t('Dashboard') }}
+        </RouterLink>
+        <RouterLink
           to="/products"
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
@@ -145,6 +153,13 @@ watch(() => route.path, () => {
 
     <!-- Nav links -->
     <nav class="d-flex flex-column gap-1 px-2 mt-4 flex-grow-1">
+      <RouterLink
+        v-if="role === 'OWNER'"
+        to="/dashboard"
+        class="sidebar-link nav-link d-flex align-items-center gap-2"
+      >
+        <span class="nav-icon-text" aria-hidden="true">⌂</span> {{ t('Dashboard') }}
+      </RouterLink>
       <RouterLink to="/products" class="sidebar-link nav-link d-flex align-items-center gap-2">
         <img src="/product.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Products') }}
       </RouterLink>
@@ -246,6 +261,15 @@ watch(() => route.path, () => {
   filter: brightness(0) invert(1);
   opacity: 0.85;
   transition: opacity 0.15s ease;
+}
+
+.nav-icon-text {
+  display: inline-grid;
+  width: 18px;
+  flex-shrink: 0;
+  place-items: center;
+  font-size: 19px;
+  line-height: 1;
 }
 
 .sidebar-link:hover .nav-icon,

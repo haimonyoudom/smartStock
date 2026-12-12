@@ -24,13 +24,6 @@ onMounted(() => productsStore.fetchAll())
 
 const canManage = computed(() => auth.currentUser?.role === 'OWNER')
 const message = ref('')
-const search = ref('')
-const filteredProducts = computed(() =>
-  products.value.filter((product) =>
-    `${product.name} ${product.sku}`.toLowerCase().includes(search.value.toLowerCase()),
-  ),
-)
-
 const showForm = ref(false)
 const editingProduct = ref<Product | null>(null)
 const saving = ref(false)
@@ -118,14 +111,7 @@ function onHistory(product: Product) {
           </p>
         </div>
 
-        <!-- Search and Add Product (Stacked on mobile, side-by-side on desktop) -->
         <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
-          <input
-            v-model="search"
-            class="form-control"
-            :placeholder="`⌕  ${t('Search products')}`"
-            style="min-width: 180px"
-          />
           <button
             v-if="canManage"
             class="btn btn-primary d-inline-flex align-items-center justify-content-center text-nowrap py-2 px-3"
@@ -164,7 +150,7 @@ function onHistory(product: Product) {
       <div class="card-body pb-0">
         <div class="d-flex justify-content-between align-items-center mb-3 px-1">
           <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Products') }}</h2>
-          <span class="text-muted" style="font-size: 12px">{{ filteredProducts.length }} {{ t('products') }}</span>
+          <span class="text-muted" style="font-size: 12px">{{ products.length }} {{ t('products') }}</span>
         </div>
       </div>
 
@@ -183,7 +169,7 @@ function onHistory(product: Product) {
 
       <ProductTable
         v-else-if="status === 'success'"
-        :products="filteredProducts"
+        :products="products"
         :can-manage="canManage"
         @edit="onEdit"
         @adjust="onAdjust"

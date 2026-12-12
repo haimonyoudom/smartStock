@@ -23,7 +23,10 @@ async function submit() {
   isSubmitting.value = true
   try {
     await auth.login(form.email, form.password)
-    await router.replace(typeof route.query.redirect === 'string' ? route.query.redirect : '/products')
+    const destination = typeof route.query.redirect === 'string'
+      ? route.query.redirect
+      : auth.currentUser?.role === 'OWNER' ? '/dashboard' : '/new-sale'
+    await router.replace(destination)
   } catch (cause) {
     error.value = cause instanceof ApiError ? cause.message : t('Unable to sign in.')
   } finally {
