@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { hash as hashBcrypt } from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -32,7 +33,10 @@ describe('Authentication, authorization, and tenant isolation', () => {
   }
 
   beforeAll(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication();
     app.enableCors({ origin: true, credentials: true });
     app.useGlobalPipes(
@@ -143,6 +147,7 @@ describe('Authentication, authorization, and tenant isolation', () => {
     }).expect(201);
     const sale = await cashierAgent.post('/sales').send({
       items: [{ productId: product.body.id, quantity: 1 }],
+      paymentMethod: 'CASH',
     }).expect(201);
     await ownerAgent.patch(`/users/${cashier.body.id}`).send({ active: false }).expect(200);
 
@@ -184,16 +189,17 @@ describe('Authentication, authorization, and tenant isolation', () => {
     const cashierA = await createCashier('Cashier A');
     const cashierB = await createCashier('Cashier B');
     const items = [{ productId: product.body.id, quantity: 1 }];
-    const ownerSale = await ownerAgent.post('/sales').send({ items }).expect(201);
+    const ownerSale = await ownerAgent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201);
 
     await cashierA.agent.post('/sales').send({
       items,
+      paymentMethod: 'CASH',
       businessId: 'forged-business-id',
       createdById: owner.id,
     }).expect(400);
-    const cashierASale = await cashierA.agent.post('/sales').send({ items }).expect(201)
+    const cashierASale = await cashierA.agent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201)
       .expect(({ body }) => expect(body.createdById).toBe(cashierA.user.id));
-    const cashierBSale = await cashierB.agent.post('/sales').send({ items }).expect(201)
+    const cashierBSale = await cashierB.agent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201)
       .expect(({ body }) => expect(body.createdById).toBe(cashierB.user.id));
 
     await request(app.getHttpServer()).get('/sales').expect(401);
@@ -240,8 +246,8 @@ describe('Authentication, authorization, and tenant isolation', () => {
     }).expect(200);
 
     const results = await Promise.all([
-      firstAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }] }),
-      secondAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }] }),
+      firstAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }], paymentMethod: 'CASH' }),
+      secondAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }], paymentMethod: 'CASH' }),
     ]);
     expect(results.map((result) => result.status).sort((a, b) => a - b)).toEqual([201, 409]);
     await firstAgent.get(`/products/${product.body.id}`).expect(200)
@@ -344,16 +350,19 @@ describe('Authentication, authorization, and tenant isolation', () => {
         expect(body).toHaveLength(1);
         expect(body[0]).toMatchObject({ movementType: 'ADJUSTMENT', quantityChange: 1 });
       });
-    await ownerAAgent.post('/sales').send({ items: [] }).expect(400);
+    await ownerAAgent.post('/sales').send({ items: [], paymentMethod: 'CASH' }).expect(400);
     await ownerAAgent.post('/sales').send({
       items: [{ productId: 'missing-product', quantity: 1 }],
+      paymentMethod: 'CASH',
     }).expect(404);
     await ownerAAgent.post('/sales').send({
       totalAmount: 0.01,
       items: [{ productId: product.body.id, quantity: 1, unitPrice: 0.01 }],
+      paymentMethod: 'CASH',
     }).expect(400);
     await ownerAAgent.post('/sales').send({
       items: [{ productId: product.body.id, quantity: 4 }],
+      paymentMethod: 'CASH',
     }).expect(409);
     await ownerAAgent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
     await ownerAAgent.get(`/products/${product.body.id}`).expect(200)
@@ -377,10 +386,12 @@ describe('Authentication, authorization, and tenant isolation', () => {
     await ownerAAgent.delete(`/products/${inactiveProduct.body.id}`).expect(204);
     await ownerAAgent.post('/sales').send({
       items: [{ productId: inactiveProduct.body.id, quantity: 1 }],
+      paymentMethod: 'CASH',
     }).expect(404);
 
     const sale = await ownerAAgent.post('/sales').send({
       items: [{ productId: product.body.id, quantity: 1 }],
+      paymentMethod: 'CASH',
     }).expect(201).expect(({ body }) => {
       expect(body.totalAmount).toBe(1);
       expect(body.items[0].unitPrice).toBe(1);
@@ -398,6 +409,7 @@ describe('Authentication, authorization, and tenant isolation', () => {
     }).expect(404);
     await ownerBAgent.post('/sales').send({
       items: [{ productId: product.body.id, quantity: 1 }],
+      paymentMethod: 'CASH',
     }).expect(404);
     await ownerBAgent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
     await ownerBAgent.get(`/sales/${sale.body.id}`).expect(404);

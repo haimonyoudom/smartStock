@@ -1,18 +1,13 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service.js';
+import { createPrismaMock } from '../testing/prisma-mock.js';
 import { UsersService } from './users.service.js';
 
 describe('UsersService', () => {
   let service: UsersService;
-  const prisma = {
-    user: {
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      updateMany: vi.fn(),
-    },
-  };
+  const prisma = createPrismaMock();
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -87,6 +82,14 @@ describe('UsersService', () => {
     prisma.user.findFirst.mockResolvedValue(null);
 
     await expect(service.setActive('cashier-b', false, 'business-a')).rejects.toThrow(NotFoundException);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('protects the owner account from deactivation', async () => {
+    prisma.user.findFirst.mockResolvedValue({ id: 'owner-a', role: 'OWNER' });
+
+    await expect(service.setActive('owner-a', false, 'business-a'))
+      .rejects.toThrow(ConflictException);
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
   });
 });

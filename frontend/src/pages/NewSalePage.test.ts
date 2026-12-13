@@ -1,0 +1,88 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import NewSalePage from './NewSalePage.vue'
+import { useAuthStore } from '@/stores/auth'
+
+const productsApi = vi.hoisted(() => ({
+  list: vi.fn(),
+  adjustStock: vi.fn(),
+}))
+const stockMovementsApi = vi.hoisted(() => ({
+  list: vi.fn(),
+}))
+const salesApi = vi.hoisted(() => ({
+  create: vi.fn(),
+}))
+
+vi.mock('@/api/products', () => ({ productsApi }))
+vi.mock('@/api/stockMovements', () => ({ stockMovementsApi }))
+vi.mock('@/api/sales', () => ({ salesApi }))
+
+const product = {
+  id: 'product-a',
+  name: 'Coffee',
+  sku: 'COF-1',
+  sellingPrice: 3.25,
+  stockQuantity: 5,
+  lowStockThreshold: 1,
+  active: true,
+}
+
+describe('NewSalePage', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    productsApi.list.mockResolvedValue([product])
+    stockMovementsApi.list.mockResolvedValue([])
+  })
+
+  function mountPage() {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.currentUser = {
+      id: 'owner-a',
+      businessId: 'business-a',
+      name: 'Owner',
+      email: 'owner@test.local',
+      role: 'OWNER',
+      active: true,
+      business: { id: 'business-a', name: 'Test Shop', businessType: 'Retail' },
+    }
+    return mount(NewSalePage, { global: { plugins: [pinia] } })
+  }
+
+  it('renders available products and updates the cart total', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('New Sale')
+    expect(wrapper.text()).toContain('Coffee')
+    expect(wrapper.text()).toContain('$3.25')
+
+    await wrapper.findAll('button').find((button) => button.text().includes('Add'))?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Coffee')
+    expect(wrapper.text()).toContain('$3.25')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
+  })
+
+  it('shows an API error and keeps the cart when checkout fails', async () => {
+    salesApi.create.mockRejectedValue(new Error('Insufficient stock'))
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.findAll('button').find((button) => button.text().includes('Add'))?.trigger('click')
+    await wrapper.find('#payment-method').setValue('CASH')
+    await wrapper.findAll('button').find((button) => button.text().includes('Complete sale'))?.trigger('click')
+    await flushPromises()
+
+    expect(salesApi.create).toHaveBeenCalledWith({
+      items: [{ productId: 'product-a', quantity: 1 }],
+      paymentMethod: 'CASH',
+    })
+    expect(wrapper.text()).toContain('Could not save sale: Insufficient stock')
+  })
+})

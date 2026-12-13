@@ -4,6 +4,7 @@ import { AuthService } from '../auth/auth.service.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { createPrismaMock } from '../testing/prisma-mock.js';
 
 describe('UsersController', () => {
   let controller: UsersController;
@@ -13,7 +14,7 @@ describe('UsersController', () => {
       controllers: [UsersController],
       providers: [
         UsersService,
-        { provide: PrismaService, useValue: {} },
+        { provide: PrismaService, useValue: createPrismaMock() },
         { provide: AuthService, useValue: {} },
         { provide: JwtService, useValue: {} },
       ],

@@ -106,13 +106,30 @@ npm run dev
 
 ## Testing
 
-From `api/`:
+The backend unit and E2E suites use isolated environments. Unit tests mock Prisma and do not access the database.
 
 ```bash
-npm run test
+cd api
+npm test
 npm run test:e2e
-npm run lint
 ```
+
+`npm run test:e2e` requires a dedicated PostgreSQL test database. Configure `DATABASE_URL`, `TEST_DATABASE_URL`, and `JWT_SECRET` in `api/.env.test`. The E2E setup loads this file and only permits a localhost PostgreSQL URL at port `5433` for `/smartstock_test`, preventing tests from connecting to a production or development database. Start PostgreSQL with `npm run docker:db` and apply migrations to the test database with `npx prisma migrate deploy` before running the suite.
+
+The unit suite covers authentication, authorization, tenant isolation, product rules, sales calculations and stock updates, cashier management, and stock movements.
+
+For frontend component tests:
+
+```bash
+cd frontend
+npm install
+npm test
+npm run test:unit
+npm run type-check
+npm run build
+```
+
+Frontend tests run in jsdom and mock API calls and Pinia stores. The component suite covers locale behavior and the New Sale page's product selection, cart totals, checkout, and API error handling.
 
 ## Documentation
 

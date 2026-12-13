@@ -1,6 +1,10 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
+import { fileURLToPath } from 'node:url';
 
-process.env.JWT_SECRET ??= 'test-only-smartstock-jwt-secret-key-1234567890';
+config({
+  path: fileURLToPath(new URL('../.env.test', import.meta.url)),
+  override: true,
+});
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) {
