@@ -105,7 +105,7 @@ request/response rules are documented in
 Unit tests do not require a database. E2E tests require the isolated
 `smartstock_test` PostgreSQL database and `TEST_DATABASE_URL`; they refuse to
 fall back to the development database. Follow
-[`docs/backend-testing.md`](../docs/backend-testing.md) before running them.
+[`docs/backend-testing.md`](../docs/testing/backend-testing.md) before running them.
 
 ```bash
 npm run test
@@ -118,7 +118,7 @@ The Prisma schema is documented in
 [`docs/erd.md`](../docs/erd.md), and endpoint request/response behavior is
 documented in [`docs/api-contract.md`](../docs/api-contract.md). The manual
 Postman walkthrough is in
-[`docs/postman-testing.md`](../docs/postman-testing.md).
+[`docs/postman-testing.md`](../docs/testing/postman-testing.md).
 
 ## Authentication
 

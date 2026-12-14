@@ -1,4 +1,10 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service.js';
 import { createPrismaMock } from '../testing/prisma-mock.js';
@@ -82,5 +88,81 @@ describe('ProductsService', () => {
     await expect(service.findLowStock('business-a')).resolves.toEqual([
       aProduct({ id: 'low', stockQuantity: 1, lowStockThreshold: 2 }),
     ]);
+  });
+
+  it('converts a duplicate SKU Prisma error to a conflict', async () => {
+    prisma.product.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed',
+      { code: 'P2002', clientVersion: '7.10.1' },
+    ));
+
+    await expect(service.create({
+      name: 'Coffee',
+      sku: 'COF-1',
+      sellingPrice: 3.25,
+      stockQuantity: 10,
+      lowStockThreshold: 2,
+    }, 'business-a')).rejects.toThrow(ConflictException);
+  });
+
+  it('rejects product updates with an empty DTO', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({ id: 'product-a', businessId: 'business-a' }));
+
+    await expect(service.update('product-a', {}, 'business-a')).rejects.toThrow(BadRequestException);
+    expect(prisma.product.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when no product is archived', async () => {
+    prisma.product.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.remove('product-a', 'business-a')).rejects.toThrow(NotFoundException);
+  });
+
+  it('adjusts stock and records the movement transactionally', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 4,
+    }));
+    prisma.product.updateMany.mockResolvedValue({ count: 1 });
+    prisma.stockMovement.create.mockResolvedValue({});
+    prisma.product.findUniqueOrThrow.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 6,
+    }));
+
+    await expect(service.adjustStock('product-a', {
+      quantityChange: 2,
+      reason: 'Restock',
+    }, 'business-a', 'owner-a')).resolves.toMatchObject({ stockQuantity: 6 });
+    expect(prisma.stockMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ quantityChange: 2, movementType: 'ADJUSTMENT' }),
+    });
+  });
+
+  it('rejects a stock adjustment that would make quantity negative', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 1,
+    }));
+    prisma.product.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.adjustStock('product-a', {
+      quantityChange: -2,
+      reason: 'Damaged',
+    }, 'business-a', 'owner-a')).rejects.toThrow(UnprocessableEntityException);
+    expect(prisma.stockMovement.create).not.toHaveBeenCalled();
+  });
+
+  it('does not adjust stock for a product owned by another business', async () => {
+    prisma.product.findFirst.mockResolvedValue(null);
+
+    await expect(service.adjustStock('product-b', {
+      quantityChange: 2,
+      reason: 'Restock',
+    }, 'business-a', 'owner-a')).rejects.toThrow(NotFoundException);
+    expect(prisma.product.updateMany).not.toHaveBeenCalled();
   });
 });

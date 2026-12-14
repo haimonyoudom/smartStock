@@ -39,7 +39,7 @@ describe('StockMovementsService', () => {
         quantityChange: 3,
         reason: 'Restock',
       }),
-    });
+    })
   });
 
   it('rejects an adjustment that would make stock negative', async () => {

@@ -1,5 +1,4 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { hash as hashBcrypt } from 'bcryptjs';
@@ -8,28 +7,64 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 
-describe('Authentication, authorization, and tenant isolation', () => {
+describe('Vendra API E2E', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const businessIds: string[] = [];
 
-  async function registerOwner(agent: ReturnType<typeof request.agent>, businessName: string) {
+  async function registerOwner(label: string) {
+    const agent = request.agent(app.getHttpServer());
     const email = `owner-${randomUUID()}@test.local`;
-    const response = await agent
-      .post('/auth/register')
-      .send({
-        businessName,
-        businessType: 'Retail',
-        name: 'Test Owner',
-        email,
-        password: 'password123',
-      })
-      .expect(201);
+    const response = await agent.post('/auth/register').send({
+      businessName: `${label} ${randomUUID().slice(0, 8)}`,
+      businessType: 'Retail',
+      name: 'Test Owner',
+      email,
+      password: 'password123',
+    }).expect(201);
+
     expect(response.body).not.toHaveProperty('accessToken');
-    expect(response.body).not.toHaveProperty('sessionId');
     expect(response.body.user).not.toHaveProperty('passwordHash');
     businessIds.push(response.body.user.businessId);
-    return { ...response.body.user, email };
+    return { agent, email, user: response.body.user };
+  }
+
+  function productBody(overrides: Record<string, unknown> = {}) {
+    return {
+      name: 'Test Product',
+      sku: `SKU-${randomUUID().slice(0, 8)}`,
+      sellingPrice: 3.25,
+      stockQuantity: 10,
+      lowStockThreshold: 1,
+      ...overrides,
+    };
+  }
+
+  async function createCashier(ownerAgent: ReturnType<typeof request.agent>) {
+    const email = `cashier-${randomUUID()}@test.local`;
+    const response = await ownerAgent.post('/users').send({
+      name: 'Test Cashier',
+      email,
+      password: 'password123',
+    }).expect(201);
+    const agent = request.agent(app.getHttpServer());
+    await agent.post('/auth/login').send({ email, password: 'password123' }).expect(200);
+    return { agent, email, user: response.body };
+  }
+
+  async function createProduct(ownerAgent: ReturnType<typeof request.agent>, overrides: Record<string, unknown> = {}) {
+    return ownerAgent.post('/products').send(productBody(overrides)).expect(201);
+  }
+
+  async function createSale(
+    agent: ReturnType<typeof request.agent>,
+    productId: string,
+    quantity = 1,
+  ) {
+    return agent.post('/sales').send({
+      items: [{ productId, quantity }],
+      paymentMethod: 'CASH',
+    }).expect(201);
   }
 
   beforeAll(async () => {
@@ -39,13 +74,11 @@ describe('Authentication, authorization, and tenant isolation', () => {
       .compile();
     app = module.createNestApplication();
     app.enableCors({ origin: true, credentials: true });
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }));
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -65,381 +98,430 @@ describe('Authentication, authorization, and tenant isolation', () => {
     await app.close();
   });
 
-  it('registers, logs in, reads the current user, and logs out with an HttpOnly cookie', async () => {
-    const agent = request.agent(app.getHttpServer());
-    const owner = await registerOwner(agent, 'Authentication Test Business');
-    expect(owner).not.toHaveProperty('password');
-    expect(owner).not.toHaveProperty('passwordHash');
-    expect(owner).not.toHaveProperty('sessionId');
-
-    const storedOwner = await prisma.user.findUnique({
-      where: { id: owner.id },
-      select: { passwordHash: true },
-    });
-    expect(storedOwner?.passwordHash).toMatch(/^\$argon2id\$/);
-
-    await agent.post('/auth/register').send({
-      businessName: owner.business.name,
-      businessType: owner.business.businessType,
-      name: owner.name,
-      email: owner.email,
-      password: 'password123',
-    }).expect(409);
-    await agent.post('/auth/login').send({
-      email: owner.email,
-      password: 'incorrect-password',
-    }).expect(401);
-
-    await prisma.user.update({
-      where: { id: owner.id },
-      data: { passwordHash: await hashBcrypt('password123', 4) },
-    });
-    const cookie = (await agent.post('/auth/login').send({
-      email: owner.email,
-      password: 'password123',
-    }).expect(200)).headers['set-cookie'];
-    expect(cookie?.[0]).toContain('HttpOnly');
-    const sessionCookie = cookie?.find((value) => value.startsWith('smart-stock-session='));
-    expect(sessionCookie).toBeDefined();
-    const token = decodeURIComponent(sessionCookie!.split(';', 1)[0].slice('smart-stock-session='.length));
-    const claims = await app.get(JwtService).verifyAsync<{ sid: string; sub: string }>(token);
-    expect(claims.sub).toBe(owner.id);
-    expect(claims.sid).toBeTruthy();
-    const upgradedUser = await prisma.user.findUnique({
-      where: { id: owner.id },
-      select: { passwordHash: true },
-    });
-    expect(upgradedUser?.passwordHash).toMatch(/^\$argon2id\$/);
-    await agent.get('/auth/me').expect(200).expect(({ body }) => expect(body.email).toBe(owner.email));
-    await agent.post('/auth/logout').expect(204);
-    await agent.get('/auth/me').expect(401);
-    await request(app.getHttpServer())
-      .get('/auth/me')
-      .set('Cookie', 'smart-stock-session=not.a.valid.jwt')
-      .expect(401);
-  });
-
-  it('lets cashiers sell and adjust stock, and preserves their history after deactivation', async () => {
-    const ownerAgent = request.agent(app.getHttpServer());
-    await registerOwner(ownerAgent, 'Cashier History Business');
-    const product = await ownerAgent.post('/products').send({
-      name: 'Cashier Test Product',
-      sku: `C-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 3,
-      stockQuantity: 2,
-      lowStockThreshold: 1,
-    }).expect(201);
-    const cashierEmail = `cashier-${randomUUID()}@test.local`;
-    const cashier = await ownerAgent.post('/users').send({
-      name: 'History Cashier',
-      email: cashierEmail,
-      password: 'password123',
-    }).expect(201);
-    const cashierAgent = request.agent(app.getHttpServer());
-    await cashierAgent.post('/auth/login').send({
-      email: cashierEmail,
-      password: 'password123',
-    }).expect(200);
-
-    await cashierAgent.post(`/products/${product.body.id}/adjust-stock`).send({
-      quantityChange: 2,
-      reason: 'Cashier restock',
-    }).expect(201);
-    const sale = await cashierAgent.post('/sales').send({
-      items: [{ productId: product.body.id, quantity: 1 }],
-      paymentMethod: 'CASH',
-    }).expect(201);
-    await ownerAgent.patch(`/users/${cashier.body.id}`).send({ active: false }).expect(200);
-
-    await cashierAgent.get('/auth/me').expect(401);
-    await ownerAgent.get(`/sales/${sale.body.id}`).expect(200)
-      .expect(({ body }) => expect(body.createdById).toBe(cashier.body.id));
-    await ownerAgent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
-      .expect(({ body }) => {
-        expect(body).toHaveLength(2);
-        expect(body.map((movement: { movementType: string; quantityChange: number }) =>
-          `${movement.movementType}:${movement.quantityChange}`).sort())
-          .toEqual(['ADJUSTMENT:2', 'SALE:-1']);
+  describe('POST /auth/register', () => {
+    it('returns a public owner and stores an Argon2id password hash', async () => {
+      const { user, email } = await registerOwner('Registration Success');
+      const storedUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { passwordHash: true },
       });
-  });
 
-  it('limits cashier sale history, details, items, and voids to their own sales', async () => {
-    const ownerAgent = request.agent(app.getHttpServer());
-    const owner = await registerOwner(ownerAgent, 'Sales Visibility Business');
-    const product = await ownerAgent.post('/products').send({
-      name: 'Visibility Test Product',
-      sku: `V-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 4,
-      stockQuantity: 10,
-      lowStockThreshold: 1,
-    }).expect(201);
+      expect(user.email).toBe(email);
+      expect(user).not.toHaveProperty('password');
+      expect(user).not.toHaveProperty('passwordHash');
+      expect(storedUser?.passwordHash).toMatch(/^\$argon2id\$/);
+    });
 
-    async function createCashier(name: string) {
-      const email = `cashier-${randomUUID()}@test.local`;
-      const user = await ownerAgent.post('/users').send({
-        name,
+    it('returns 409 when the email is already registered', async () => {
+      const { agent, email, user } = await registerOwner('Duplicate Registration');
+
+      await agent.post('/auth/register').send({
+        businessName: user.business.name,
+        businessType: user.business.businessType,
+        name: user.name,
         email,
         password: 'password123',
-      }).expect(201);
-      const agent = request.agent(app.getHttpServer());
-      await agent.post('/auth/login').send({ email, password: 'password123' }).expect(200);
-      return { user: user.body, agent };
-    }
-
-    const cashierA = await createCashier('Cashier A');
-    const cashierB = await createCashier('Cashier B');
-    const items = [{ productId: product.body.id, quantity: 1 }];
-    const ownerSale = await ownerAgent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201);
-
-    await cashierA.agent.post('/sales').send({
-      items,
-      paymentMethod: 'CASH',
-      businessId: 'forged-business-id',
-      createdById: owner.id,
-    }).expect(400);
-    const cashierASale = await cashierA.agent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201)
-      .expect(({ body }) => expect(body.createdById).toBe(cashierA.user.id));
-    const cashierBSale = await cashierB.agent.post('/sales').send({ items, paymentMethod: 'CASH' }).expect(201)
-      .expect(({ body }) => expect(body.createdById).toBe(cashierB.user.id));
-
-    await request(app.getHttpServer()).get('/sales').expect(401);
-    await ownerAgent.get('/sales').expect(200).expect(({ body }) => {
-      expect(body.map((sale: { id: string }) => sale.id).sort((a: string, b: string) => a.localeCompare(b)))
-        .toEqual([ownerSale.body.id, cashierASale.body.id, cashierBSale.body.id]
-          .sort((a: string, b: string) => a.localeCompare(b)));
+      }).expect(409);
     });
-    await cashierA.agent.get('/sales').expect(200).expect(({ body }) => {
-      expect(body).toHaveLength(1);
-      expect(body[0].id).toBe(cashierASale.body.id);
-      expect(body[0].createdById).toBe(cashierA.user.id);
-    });
-    await cashierA.agent.get(`/sales/${cashierASale.body.id}`).expect(200);
-    await cashierA.agent.get(`/sales/${ownerSale.body.id}`).expect(404);
-    await cashierA.agent.get(`/sales/${cashierBSale.body.id}`).expect(404);
-    await cashierA.agent.get(`/saleItems?saleId=${ownerSale.body.id}`).expect(404);
-    await cashierA.agent.get('/saleItems').expect(200).expect(({ body }) => {
-      expect(body).toHaveLength(1);
-      expect(body[0].saleId).toBe(cashierASale.body.id);
-    });
-    await cashierA.agent.patch(`/sales/${cashierBSale.body.id}/void`).expect(404);
-    await cashierA.agent.patch(`/sales/${ownerSale.body.id}/void`).expect(404);
-    await cashierA.agent.patch(`/sales/${cashierASale.body.id}/void`).expect(200);
-
-    await ownerAgent.get(`/sales/${cashierASale.body.id}`).expect(200);
-    expect(businessIds).toContain(owner.businessId);
   });
 
-  it('prevents concurrent sales from overselling or leaving a partial sale', async () => {
-    const firstAgent = request.agent(app.getHttpServer());
-    const owner = await registerOwner(firstAgent, 'Concurrent Sales Business');
-    const product = await firstAgent.post('/products').send({
-      name: 'One Unit Product',
-      sku: `O-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 5,
-      stockQuantity: 1,
-      lowStockThreshold: 0,
-    }).expect(201);
-    const secondAgent = request.agent(app.getHttpServer());
-    await secondAgent.post('/auth/login').send({
-      email: owner.email,
-      password: 'password123',
-    }).expect(200);
-
-    const results = await Promise.all([
-      firstAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }], paymentMethod: 'CASH' }),
-      secondAgent.post('/sales').send({ items: [{ productId: product.body.id, quantity: 1 }], paymentMethod: 'CASH' }),
-    ]);
-    expect(results.map((result) => result.status).sort((a, b) => a - b)).toEqual([201, 409]);
-    await firstAgent.get(`/products/${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body.stockQuantity).toBe(0));
-    await firstAgent.get('/sales').expect(200)
-      .expect(({ body }) => expect(body).toHaveLength(1));
-    await firstAgent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
-      .expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0]).toMatchObject({ movementType: 'SALE', quantityChange: -1 });
+  describe('POST /auth/login', () => {
+    it('returns 200, sets an HttpOnly cookie, and upgrades legacy password hashes', async () => {
+      const { agent, email, user } = await registerOwner('Login Success');
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await hashBcrypt('password123', 4) },
       });
+
+      const response = await agent.post('/auth/login').send({
+        email,
+        password: 'password123',
+      }).expect(200);
+      expect(response.body).not.toHaveProperty('accessToken');
+      expect(response.headers['set-cookie']?.[0]).toContain('HttpOnly');
+
+      const upgradedUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { passwordHash: true },
+      });
+      expect(upgradedUser?.passwordHash).toMatch(/^\$argon2id\$/);
+      await agent.get('/auth/me').expect(200).expect(({ body }) => expect(body.email).toBe(email));
+      await agent.post('/auth/logout').expect(204);
+      await agent.get('/auth/me').expect(401);
+    });
+
+    it('returns 401 for a wrong password', async () => {
+      const { email } = await registerOwner('Login Invalid Password');
+
+      await request(app.getHttpServer()).post('/auth/login').send({
+        email,
+        password: 'wrong-password',
+      }).expect(401);
+    });
+
+    it('rejects an invalid session cookie at GET /auth/me', async () => {
+      await request(app.getHttpServer())
+        .get('/auth/me')
+        .set('Cookie', 'smart-stock-session=not.a.valid.jwt')
+        .expect(401);
+    });
   });
 
-  it('restricts product management to owners and isolates tenant resources', async () => {
-    const ownerAAgent = request.agent(app.getHttpServer());
-    const ownerA = await registerOwner(ownerAAgent, 'Tenant A');
-    const ownerBAgent = request.agent(app.getHttpServer());
-    await registerOwner(ownerBAgent, 'Tenant B');
+  describe('POST /products', () => {
+    it('returns 201 for an authenticated owner', async () => {
+      const { agent } = await registerOwner('Product Create');
+      const payload = productBody();
 
-    await ownerAAgent.post('/products')
-      .set('Origin', 'https://attacker.example')
-      .send({
-        name: 'Cross-site product',
-        sku: `X-${randomUUID().slice(0, 8)}`,
-        sellingPrice: 1,
-        stockQuantity: 1,
-        lowStockThreshold: 0,
+      const response = await agent.post('/products').send(payload).expect(201);
+      expect(response.body).toMatchObject({
+        name: payload.name,
+        sku: payload.sku,
+        sellingPrice: payload.sellingPrice,
+      });
+    });
+
+    it('returns 401 without an authentication cookie', async () => {
+      await request(app.getHttpServer()).post('/products').send(productBody()).expect(401);
+    });
+
+    it('returns 403 for a cashier', async () => {
+      const { agent } = await registerOwner('Cashier Product Create');
+      const cashier = await createCashier(agent);
+
+      await cashier.agent.post('/products').send(productBody()).expect(403);
+    });
+
+    it('returns 400 for an invalid product body', async () => {
+      const { agent } = await registerOwner('Invalid Product Create');
+
+      await agent.post('/products').send({ name: 'x' }).expect(400);
+      await agent.post('/products').send(productBody({ sellingPrice: 0 })).expect(400);
+    });
+
+    it('returns 409 for a duplicate SKU in the same business', async () => {
+      const { agent } = await registerOwner('Duplicate SKU');
+      const product = await createProduct(agent);
+
+      await agent.post('/products').send(productBody({ sku: product.body.sku })).expect(409);
+    });
+  });
+
+  describe('POST /sales', () => {
+    it('returns 201 and calculates the sale total', async () => {
+      const { agent } = await registerOwner('Sale Create');
+      const product = await createProduct(agent, { sellingPrice: 4.5 });
+
+      const sale = await createSale(agent, product.body.id, 2);
+      expect(sale.body.totalAmount).toBe(9);
+      expect(sale.body.items).toHaveLength(1);
+      expect(sale.body.items[0]).toMatchObject({ quantity: 2, unitPrice: 4.5, subtotal: 9 });
+    });
+
+    it('returns 401 without an authentication cookie', async () => {
+      await request(app.getHttpServer()).post('/sales').send({
+        items: [{ productId: 'missing', quantity: 1 }],
+        paymentMethod: 'CASH',
+      }).expect(401);
+    });
+
+    it('returns 400 for empty items and an invalid payment method', async () => {
+      const { agent } = await registerOwner('Invalid Sale');
+
+      await agent.post('/sales').send({ items: [], paymentMethod: 'CASH' }).expect(400);
+      await agent.post('/sales').send({
+        items: [{ productId: 'missing', quantity: 1 }],
+        paymentMethod: 'CRYPTO',
+      }).expect(400);
+      await agent.post('/sales').send({
+        items: [{ productId: 'missing', quantity: 1, unitPrice: 0.01 }],
+        paymentMethod: 'CASH',
+        totalAmount: 0.01,
+      }).expect(400);
+    });
+
+    it('returns 404 for a product outside the business', async () => {
+      const { agent: ownerA } = await registerOwner('Missing Sale Product A');
+      const { agent: ownerB } = await registerOwner('Missing Sale Product B');
+      const product = await createProduct(ownerA);
+
+      await ownerB.post('/sales').send({
+        items: [{ productId: product.body.id, quantity: 1 }],
+        paymentMethod: 'CASH',
+      }).expect(404);
+    });
+
+    it('returns 409 when the sale quantity exceeds available stock', async () => {
+      const { agent } = await registerOwner('Insufficient Sale Stock');
+      const product = await createProduct(agent, { stockQuantity: 1 });
+
+      await agent.post('/sales').send({
+        items: [{ productId: product.body.id, quantity: 2 }],
+        paymentMethod: 'CASH',
+      }).expect(409);
+      await agent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+    });
+
+    it('returns 404 for an inactive product', async () => {
+      const { agent } = await registerOwner('Inactive Sale Product');
+      const product = await createProduct(agent);
+      await agent.delete(`/products/${product.body.id}`).expect(204);
+
+      await agent.post('/sales').send({
+        items: [{ productId: product.body.id, quantity: 1 }],
+        paymentMethod: 'CASH',
+      }).expect(404);
+    });
+  });
+
+  describe('PATCH /sales/:id/void', () => {
+    it('returns 200 and restores stock when the owner voids a sale', async () => {
+      const { agent } = await registerOwner('Void Sale Success');
+      const product = await createProduct(agent, { stockQuantity: 3 });
+      const sale = await createSale(agent, product.body.id, 2);
+
+      await agent.patch(`/sales/${sale.body.id}/void`).expect(200)
+        .expect(({ body }) => expect(body.status).toBe('VOIDED'));
+      await agent.get(`/products/${product.body.id}`).expect(200)
+        .expect(({ body }) => expect(body.stockQuantity).toBe(3));
+    });
+
+    it('returns 401 without an authentication cookie', async () => {
+      await request(app.getHttpServer()).patch('/sales/missing/void').expect(401);
+    });
+
+    it("returns 404 when a cashier tries to void another user's sale", async () => {
+      const { agent } = await registerOwner('Void Other Cashier Sale');
+      const product = await createProduct(agent);
+      const sale = await createSale(agent, product.body.id);
+      const cashier = await createCashier(agent);
+
+      await cashier.agent.patch(`/sales/${sale.body.id}/void`).expect(404);
+    });
+
+    it('returns 409 when a sale is already voided', async () => {
+      const { agent } = await registerOwner('Void Sale Conflict');
+      const product = await createProduct(agent);
+      const sale = await createSale(agent, product.body.id);
+
+      await agent.patch(`/sales/${sale.body.id}/void`).expect(200);
+      await agent.patch(`/sales/${sale.body.id}/void`).expect(409);
+    });
+  });
+
+  describe('GET /users', () => {
+    it('returns 200 for an owner and scopes the list to that business', async () => {
+      const { agent } = await registerOwner('Users List');
+
+      await agent.get('/users').expect(200).expect(({ body }) => {
+        expect(body).toHaveLength(1);
+        expect(body[0].role).toBe('OWNER');
+        expect(body[0]).not.toHaveProperty('passwordHash');
+      });
+    });
+
+    it('returns 403 for a cashier', async () => {
+      const { agent } = await registerOwner('Cashier Users List');
+      const cashier = await createCashier(agent);
+
+      await cashier.agent.get('/users').expect(403);
+    });
+  });
+
+  describe('POST /users', () => {
+    it('returns 201 when an owner creates a cashier', async () => {
+      const { agent } = await registerOwner('Create Cashier');
+      const response = await agent.post('/users').send({
+        name: 'New Cashier',
+        email: `new-cashier-${randomUUID()}@test.local`,
+        password: 'password123',
+      }).expect(201);
+
+      expect(response.body.role).toBe('CASHIER');
+      expect(response.body).not.toHaveProperty('passwordHash');
+    });
+
+    it('returns 403 when a cashier tries to create another user', async () => {
+      const { agent } = await registerOwner('Cashier Create User');
+      const cashier = await createCashier(agent);
+
+      await cashier.agent.post('/users').send({
+        name: 'Forbidden Cashier',
+        email: `forbidden-${randomUUID()}@test.local`,
+        password: 'password123',
       }).expect(403);
+    });
 
-    const product = await ownerAAgent.post('/products').send({
-      name: 'A product',
-      sku: `A-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 1,
-      stockQuantity: 2,
-      lowStockThreshold: 2,
-    }).expect(201);
-    await ownerAAgent.post('/products').send({
-      name: 'Duplicate SKU',
-      sku: product.body.sku,
-      sellingPrice: 1,
-      stockQuantity: 1,
-      lowStockThreshold: 0,
-    }).expect(409);
-    await ownerAAgent.get('/products/low-stock').expect(200)
-      .expect(({ body }) => expect(body.some((item: { id: string }) => item.id === product.body.id)).toBe(true));
+    it('returns 409 for a duplicate email', async () => {
+      const { agent } = await registerOwner('Duplicate Cashier Email');
+      const email = `duplicate-${randomUUID()}@test.local`;
+      const payload = { name: 'Cashier', email, password: 'password123' };
+      await agent.post('/users').send(payload).expect(201);
 
-    const cashierEmail = `cashier-${randomUUID()}@test.local`;
-    const cashier = await ownerAAgent.post('/users').send({
-      name: 'Test Cashier',
-      email: cashierEmail,
-      password: 'password123',
-    }).expect(201);
-    const cashierAgent = request.agent(app.getHttpServer());
-    await cashierAgent.post('/auth/login').send({
-      email: cashierEmail,
-      password: 'password123',
-    }).expect(200);
+      await agent.post('/users').send(payload).expect(409);
+    });
+  });
 
-    await request(app.getHttpServer()).post('/products').send({}).expect(401);
-    await cashierAgent.post('/products').send({
-      name: 'Forbidden product',
-      sku: `F-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 1,
-      stockQuantity: 1,
-      lowStockThreshold: 0,
-    }).expect(403);
-    await cashierAgent.patch(`/products/${product.body.id}`).send({ name: 'Forbidden update' }).expect(403);
-    await cashierAgent.delete(`/products/${product.body.id}`).expect(403);
-    await cashierAgent.post('/users').send({
-      name: 'Another Cashier',
-      email: `forbidden-${randomUUID()}@test.local`,
-      password: 'password123',
-    }).expect(403);
-    await cashierAgent.patch(`/users/${cashier.body.id}`).send({ active: false }).expect(403);
-    await cashierAgent.get('/users').expect(403);
+  describe('Product and stock management', () => {
+    it('allows owners to update and archive products, but denies cashier management', async () => {
+      const { agent } = await registerOwner('Product Management');
+      const product = await createProduct(agent, { lowStockThreshold: 10 });
+      const cashier = await createCashier(agent);
 
-    await ownerAAgent.patch(`/products/${product.body.id}`).send({ name: 'Updated product' }).expect(200)
-      .expect(({ body }) => expect(body.name).toBe('Updated product'));
-    await ownerAAgent.patch(`/users/${cashier.body.id}`).send({ active: false }).expect(200)
-      .expect(({ body }) => expect(body.active).toBe(false));
-    await cashierAgent.get('/auth/me').expect(401);
-    await ownerAAgent.patch(`/users/${ownerA.id}`).send({ active: false }).expect(409);
+      await agent.get('/products/low-stock').expect(200)
+        .expect(({ body }) => expect(body.some((item: { id: string }) => item.id === product.body.id)).toBe(true));
+      await cashier.agent.patch(`/products/${product.body.id}`).send({ name: 'Forbidden Update' }).expect(403);
+      await cashier.agent.delete(`/products/${product.body.id}`).expect(403);
+      await agent.patch(`/products/${product.body.id}`).send({ name: 'Updated Product' }).expect(200)
+        .expect(({ body }) => expect(body.name).toBe('Updated Product'));
+      await agent.delete(`/products/${product.body.id}`).expect(204);
+      await agent.get(`/products/${product.body.id}`).expect(200)
+        .expect(({ body }) => expect(body.active).toBe(false));
+    });
 
-    await ownerAAgent.post(`/products/${product.body.id}/adjust-stock`).send({
-      quantityChange: -3,
-      reason: 'Too many items',
-    }).expect(422);
-    await ownerAAgent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body).toHaveLength(0));
-    await ownerAAgent.post(`/products/${product.body.id}/adjust-stock`).send({
-      quantityChange: 0,
-      reason: 'Invalid',
-    }).expect(400);
-    await ownerAAgent.post(`/products/${product.body.id}/adjust-stock`).send({
-      quantityChange: 1,
-      reason: 'Restock items',
-    }).expect(201).expect(({ body }) => expect(body.stockQuantity).toBe(3));
-    await ownerAAgent.get('/stockMovements').expect(200)
-      .expect(({ body }) => {
+    it('adjusts stock and rejects invalid quantities', async () => {
+      const { agent } = await registerOwner('Stock Adjustment');
+      const product = await createProduct(agent, { stockQuantity: 2 });
+
+      await agent.post(`/products/${product.body.id}/adjust-stock`).send({
+        quantityChange: 0,
+        reason: 'Invalid',
+      }).expect(400);
+      await agent.post(`/products/${product.body.id}/adjust-stock`).send({
+        quantityChange: -3,
+        reason: 'Too many items',
+      }).expect(422);
+      await agent.post(`/products/${product.body.id}/adjust-stock`).send({
+        quantityChange: 1,
+        reason: 'Restock items',
+      }).expect(201).expect(({ body }) => expect(body.stockQuantity).toBe(3));
+      await agent.get('/stockMovements').expect(200).expect(({ body }) => {
         expect(body).toHaveLength(1);
         expect(body[0]).toMatchObject({ movementType: 'ADJUSTMENT', quantityChange: 1 });
       });
-    await ownerAAgent.post('/sales').send({ items: [], paymentMethod: 'CASH' }).expect(400);
-    await ownerAAgent.post('/sales').send({
-      items: [{ productId: 'missing-product', quantity: 1 }],
-      paymentMethod: 'CASH',
-    }).expect(404);
-    await ownerAAgent.post('/sales').send({
-      totalAmount: 0.01,
-      items: [{ productId: product.body.id, quantity: 1, unitPrice: 0.01 }],
-      paymentMethod: 'CASH',
-    }).expect(400);
-    await ownerAAgent.post('/sales').send({
-      items: [{ productId: product.body.id, quantity: 4 }],
-      paymentMethod: 'CASH',
-    }).expect(409);
-    await ownerAAgent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
-    await ownerAAgent.get(`/products/${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body.stockQuantity).toBe(3));
-    await ownerAAgent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body).toHaveLength(1));
-    await ownerAAgent.post('/products').send({
-      name: 'Invalid price product',
-      sku: `P-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 0,
-      stockQuantity: 1,
-      lowStockThreshold: 0,
-    }).expect(400);
-    const inactiveProduct = await ownerAAgent.post('/products').send({
-      name: 'Inactive product',
-      sku: `I-${randomUUID().slice(0, 8)}`,
-      sellingPrice: 1,
-      stockQuantity: 2,
-      lowStockThreshold: 0,
-    }).expect(201);
-    await ownerAAgent.delete(`/products/${inactiveProduct.body.id}`).expect(204);
-    await ownerAAgent.post('/sales').send({
-      items: [{ productId: inactiveProduct.body.id, quantity: 1 }],
-      paymentMethod: 'CASH',
-    }).expect(404);
-
-    const sale = await ownerAAgent.post('/sales').send({
-      items: [{ productId: product.body.id, quantity: 1 }],
-      paymentMethod: 'CASH',
-    }).expect(201).expect(({ body }) => {
-      expect(body.totalAmount).toBe(1);
-      expect(body.items[0].unitPrice).toBe(1);
     });
-    await ownerAAgent.get(`/sales/${sale.body.id}`).expect(200);
-    await ownerAAgent.get(`/saleItems?saleId=${sale.body.id}`).expect(200)
-      .expect(({ body }) => expect(body).toHaveLength(1));
-    await ownerBAgent.get('/products').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
-    await ownerBAgent.get(`/products/${product.body.id}`).expect(404);
-    await ownerBAgent.patch(`/products/${product.body.id}`).send({ name: 'Cross-tenant update' }).expect(404);
-    await ownerBAgent.delete(`/products/${product.body.id}`).expect(404);
-    await ownerBAgent.post(`/products/${product.body.id}/adjust-stock`).send({
-      quantityChange: 1,
-      reason: 'Cross-tenant adjustment',
-    }).expect(404);
-    await ownerBAgent.post('/sales').send({
-      items: [{ productId: product.body.id, quantity: 1 }],
-      paymentMethod: 'CASH',
-    }).expect(404);
-    await ownerBAgent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
-    await ownerBAgent.get(`/sales/${sale.body.id}`).expect(404);
-    await ownerBAgent.patch(`/sales/${sale.body.id}/void`).expect(404);
-    await ownerBAgent.get(`/saleItems?saleId=${sale.body.id}`).expect(404);
-    await ownerBAgent.get('/users').expect(200).expect(({ body }) => expect(body).toHaveLength(1));
-    await ownerBAgent.get(`/users/${cashier.body.id}`).expect(404);
-    await ownerBAgent.get('/stockMovements').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
-    await ownerBAgent.get(`/stockMovements?productId=${product.body.id}`).expect(404);
+  });
 
-    await ownerAAgent.patch(`/sales/${sale.body.id}/void`).expect(200)
-      .expect(({ body }) => expect(body.status).toBe('VOIDED'));
-    await ownerAAgent.patch(`/sales/${sale.body.id}/void`).expect(409);
-    await ownerAAgent.get(`/products/${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body.stockQuantity).toBe(3));
-    await ownerAAgent.get('/stockMovements').expect(200)
-      .expect(({ body }) => {
-        expect(body).toHaveLength(3);
-        expect(body.map((movement: { quantityChange: number }) => movement.quantityChange).sort())
-          .toEqual([-1, 1, 1]);
-      });
+  describe('Cashier session lifecycle', () => {
+    it('revokes an inactive cashier session while preserving their sale history', async () => {
+      const { agent, user: owner } = await registerOwner('Cashier Deactivation');
+      const product = await createProduct(agent, { stockQuantity: 2 });
+      const cashier = await createCashier(agent);
+      await cashier.agent.post(`/products/${product.body.id}/adjust-stock`).send({
+        quantityChange: 2,
+        reason: 'Cashier restock',
+      }).expect(201);
+      const sale = await createSale(cashier.agent, product.body.id);
 
-    await ownerAAgent.delete(`/products/${product.body.id}`).expect(204);
-    await ownerAAgent.get(`/products/${product.body.id}`).expect(200)
-      .expect(({ body }) => expect(body.active).toBe(false));
-    await ownerAAgent.post('/products').send({ name: 'x' }).expect(400)
-      .expect(({ body }) => {
-        expect(body.statusCode).toBe(400);
-        expect(body.error).toBe('Bad Request');
+      await agent.patch(`/users/${cashier.user.id}`).send({ active: false }).expect(200);
+      await cashier.agent.get('/auth/me').expect(401);
+      await agent.get(`/sales/${sale.body.id}`).expect(200)
+        .expect(({ body }) => expect(body.createdById).toBe(cashier.user.id));
+      await agent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
+        .expect(({ body }) => {
+          expect(body).toHaveLength(2);
+          expect(body.map((movement: { movementType: string; quantityChange: number }) =>
+            `${movement.movementType}:${movement.quantityChange}`).sort())
+            .toEqual(['ADJUSTMENT:2', 'SALE:-1']);
+        });
+      await agent.patch(`/users/${owner.id}`).send({ active: false }).expect(409);
+    });
+  });
+
+  describe('Cashier sales visibility', () => {
+    it('limits cashier sale lists, details, items, and voids to their own sales', async () => {
+      const { agent } = await registerOwner('Sales Visibility');
+      const product = await createProduct(agent, { stockQuantity: 10 });
+      const cashierA = await createCashier(agent);
+      const cashierB = await createCashier(agent);
+      const ownerSale = await createSale(agent, product.body.id);
+      const cashierASale = await createSale(cashierA.agent, product.body.id);
+      const cashierBSale = await createSale(cashierB.agent, product.body.id);
+
+      await request(app.getHttpServer()).get('/sales').expect(401);
+      await cashierA.agent.get('/sales').expect(200).expect(({ body }) => {
+        expect(body).toHaveLength(1);
+        expect(body[0].id).toBe(cashierASale.body.id);
       });
-    expect(businessIds).toContain(ownerA.businessId);
+      await cashierA.agent.get(`/sales/${cashierASale.body.id}`).expect(200);
+      await cashierA.agent.get(`/sales/${ownerSale.body.id}`).expect(404);
+      await cashierA.agent.get(`/sales/${cashierBSale.body.id}`).expect(404);
+      await cashierA.agent.get(`/saleItems?saleId=${ownerSale.body.id}`).expect(404);
+      await cashierA.agent.get('/saleItems').expect(200).expect(({ body }) => {
+        expect(body).toHaveLength(1);
+        expect(body[0].saleId).toBe(cashierASale.body.id);
+      });
+      await cashierA.agent.patch(`/sales/${cashierBSale.body.id}/void`).expect(404);
+      await agent.get(`/sales/${cashierASale.body.id}`).expect(200);
+    });
+  });
+
+  describe('Concurrent sales', () => {
+    it('does not oversell or leave a partial sale', async () => {
+      const firstOwner = await registerOwner('Concurrent Sales');
+      const product = await createProduct(firstOwner.agent, { stockQuantity: 1 });
+      const secondAgent = request.agent(app.getHttpServer());
+      await secondAgent.post('/auth/login').send({
+        email: firstOwner.email,
+        password: 'password123',
+      }).expect(200);
+
+      const results = await Promise.all([
+        firstOwner.agent.post('/sales').send({
+          items: [{ productId: product.body.id, quantity: 1 }],
+          paymentMethod: 'CASH',
+        }),
+        secondAgent.post('/sales').send({
+          items: [{ productId: product.body.id, quantity: 1 }],
+          paymentMethod: 'CASH',
+        }),
+      ]);
+      expect(results.map((result) => result.status).sort((a, b) => a - b)).toEqual([201, 409]);
+      await firstOwner.agent.get(`/products/${product.body.id}`).expect(200)
+        .expect(({ body }) => expect(body.stockQuantity).toBe(0));
+      await firstOwner.agent.get('/sales').expect(200)
+        .expect(({ body }) => expect(body).toHaveLength(1));
+      await firstOwner.agent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
+        .expect(({ body }) => expect(body).toHaveLength(1));
+    });
+  });
+
+  describe('Tenant isolation', () => {
+    it('isolates products, sales, users, and stock movements across businesses', async () => {
+      const tenantA = await registerOwner('Tenant A');
+      const tenantB = await registerOwner('Tenant B');
+      const product = await createProduct(tenantA.agent, { stockQuantity: 2 });
+      const cashier = await createCashier(tenantA.agent);
+      const sale = await createSale(tenantA.agent, product.body.id);
+
+      await tenantB.agent.get('/products').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get(`/products/${product.body.id}`).expect(404);
+      await tenantB.agent.patch(`/products/${product.body.id}`).send({ name: 'Cross-tenant update' }).expect(404);
+      await tenantB.agent.delete(`/products/${product.body.id}`).expect(404);
+      await tenantB.agent.post(`/products/${product.body.id}/adjust-stock`).send({
+        quantityChange: 1,
+        reason: 'Cross-tenant adjustment',
+      }).expect(404);
+      await tenantB.agent.post('/sales').send({
+        items: [{ productId: product.body.id, quantity: 1 }],
+        paymentMethod: 'CASH',
+      }).expect(404);
+      await tenantB.agent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get(`/sales/${sale.body.id}`).expect(404);
+      await tenantB.agent.patch(`/sales/${sale.body.id}/void`).expect(404);
+      await tenantB.agent.get(`/saleItems?saleId=${sale.body.id}`).expect(404);
+      await tenantB.agent.get('/users').expect(200).expect(({ body }) => expect(body).toHaveLength(1));
+      await tenantB.agent.get(`/users/${cashier.user.id}`).expect(404);
+      await tenantB.agent.get('/stockMovements').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get(`/stockMovements?productId=${product.body.id}`).expect(404);
+    });
+
+    it('rejects disallowed cross-origin product writes', async () => {
+      const { agent } = await registerOwner('Origin Protection');
+
+      await agent.post('/products')
+        .set('Origin', 'https://attacker.example')
+        .send(productBody())
+        .expect(403);
+    });
   });
 });

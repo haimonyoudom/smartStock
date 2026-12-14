@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service.js';
@@ -56,6 +57,51 @@ describe('UsersService', () => {
     await expect(argon2.verify(createArgs.data.passwordHash, 'password123')).resolves.toBe(true);
     expect(result).toEqual(cashier);
     expect(result).not.toHaveProperty('passwordHash');
+  });
+
+  it('stores cashier email in lowercase', async () => {
+    prisma.user.create.mockResolvedValue({
+      id: 'cashier-a',
+      name: 'Cashier A',
+      email: 'cashier-a@test.local',
+      role: 'CASHIER',
+      active: true,
+    });
+
+    await service.createCashier({
+      name: 'Cashier A',
+      email: 'Cashier-A@TEST.LOCAL',
+      password: 'password123',
+    }, 'business-a');
+
+    expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ email: 'cashier-a@test.local' }),
+    }));
+  });
+
+  it('converts a duplicate email Prisma error to a conflict', async () => {
+    prisma.user.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed',
+      { code: 'P2002', clientVersion: '7.10.1' },
+    ));
+
+    await expect(service.createCashier({
+      name: 'Cashier A',
+      email: 'cashier-a@test.local',
+      password: 'password123',
+    }, 'business-a')).rejects.toThrow(ConflictException);
+  });
+
+  it('lists users only in the requested business and omits password hashes', async () => {
+    prisma.user.findMany.mockResolvedValue([]);
+
+    await service.findAll('business-a');
+
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { businessId: 'business-a' },
+      select: { id: true, name: true, email: true, role: true, active: true },
+    });
+    expect(prisma.user.findMany.mock.calls[0][0].select).not.toHaveProperty('passwordHash');
   });
 
   it('updates cashier status using both user and business identifiers', async () => {

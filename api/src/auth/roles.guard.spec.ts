@@ -40,4 +40,10 @@ describe('RolesGuard', () => {
 
     expect(() => guard.canActivate(contextFor(UserRole.CASHIER))).toThrow(ForbiddenException);
   });
+
+  it('allows a route with no role metadata', () => {
+    reflector.getAllAndOverride.mockReturnValue(undefined);
+
+    expect(guard.canActivate(contextFor(UserRole.CASHIER))).toBe(true);
+  });
 });

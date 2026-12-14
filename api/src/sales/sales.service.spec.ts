@@ -5,7 +5,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../database/prisma.service.js';
 import { createPrismaMock } from '../testing/prisma-mock.js';
-import { aProduct } from '../testing/fixtures.js';
+import { aProduct, aSale, aSaleItem } from '../testing/fixtures.js';
 import { CreateSaleDto, PAYMENT_METHODS } from './dto/create-sale.dto.js';
 import { SalesService } from './sales.service.js';
 
@@ -163,5 +163,147 @@ describe('SalesService', () => {
       role: UserRole.OWNER,
     })).rejects.toThrow(ConflictException);
     expect(tx.sale.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a sale containing an inactive product', async () => {
+    tx.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      active: false,
+    }));
+
+    await expect(service.create(plainToInstance(CreateSaleDto, {
+      paymentMethod: 'CASH',
+      items: [{ productId: 'product-a', quantity: 1 }],
+    }), {
+      id: 'owner-a',
+      businessId: 'business-a',
+      role: UserRole.OWNER,
+    })).rejects.toThrow(NotFoundException);
+    expect(tx.sale.create).not.toHaveBeenCalled();
+  });
+
+  it('merges duplicate product lines for stock checks and decrements', async () => {
+    tx.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 5,
+    }));
+    tx.sale.create.mockImplementation(({ data }) =>
+      Promise.resolve({ id: 'sale-a', ...data, items: data.items.create }),
+    );
+    tx.product.updateMany.mockResolvedValue({ count: 1 });
+    tx.stockMovement.create.mockResolvedValue({});
+
+    await service.create(plainToInstance(CreateSaleDto, {
+      paymentMethod: 'CASH',
+      items: [
+        { productId: 'product-a', quantity: 2 },
+        { productId: 'product-a', quantity: 1 },
+      ],
+    }), {
+      id: 'cashier-a',
+      businessId: 'business-a',
+      role: UserRole.CASHIER,
+    });
+
+    expect(tx.product.findFirst).toHaveBeenCalledTimes(1);
+    expect(tx.product.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.product.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { stockQuantity: { decrement: 3 } },
+    }));
+  });
+
+  it('rounds line subtotals and totals to two decimal places', async () => {
+    tx.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      sellingPrice: 0.1,
+      stockQuantity: 5,
+    }));
+    tx.sale.create.mockImplementation(({ data }) =>
+      Promise.resolve({ id: 'sale-a', ...data, items: data.items.create }),
+    );
+    tx.product.updateMany.mockResolvedValue({ count: 1 });
+    tx.stockMovement.create.mockResolvedValue({});
+
+    const sale = await service.create(plainToInstance(CreateSaleDto, {
+      paymentMethod: 'CASH',
+      items: [{ productId: 'product-a', quantity: 3 }],
+    }), {
+      id: 'cashier-a',
+      businessId: 'business-a',
+      role: UserRole.CASHIER,
+    });
+
+    expect(sale.items[0].subtotal).toBe(0.3);
+    expect(sale.totalAmount).toBe(0.3);
+  });
+
+  it('voids a sale, restores stock, and records positive adjustment movements', async () => {
+    const sale = {
+      ...aSale({ id: 'sale-a', businessId: 'business-a' }),
+      status: 'COMPLETED',
+      items: [
+        aSaleItem({ productId: 'product-a', quantity: 2 }),
+        aSaleItem({ id: 'sale-item-2', productId: 'product-a', quantity: 1 }),
+        aSaleItem({ id: 'sale-item-3', productId: 'product-b', quantity: 4 }),
+      ],
+    };
+    tx.sale.findFirst.mockResolvedValue(sale);
+    tx.sale.updateMany.mockResolvedValue({ count: 1 });
+    tx.product.updateMany.mockResolvedValue({ count: 1 });
+    tx.stockMovement.create.mockResolvedValue({});
+    tx.sale.findFirstOrThrow.mockResolvedValue({ ...sale, status: 'VOIDED' });
+
+    await service.void('sale-a', {
+      id: 'owner-a',
+      businessId: 'business-a',
+      role: UserRole.OWNER,
+    });
+
+    expect(tx.sale.updateMany).toHaveBeenCalledWith({
+      where: { id: 'sale-a', businessId: 'business-a', status: 'COMPLETED' },
+      data: { status: 'VOIDED' },
+    });
+    expect(tx.product.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'product-a', businessId: 'business-a' },
+      data: { stockQuantity: { increment: 3 } },
+    });
+    expect(tx.product.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 'product-b', businessId: 'business-a' },
+      data: { stockQuantity: { increment: 4 } },
+    });
+    expect(tx.stockMovement.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        productId: 'product-a',
+        movementType: 'ADJUSTMENT',
+        quantityChange: 3,
+      }),
+    });
+    expect(tx.stockMovement.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        productId: 'product-b',
+        movementType: 'ADJUSTMENT',
+        quantityChange: 4,
+      }),
+    });
+  });
+
+  it('rejects voiding an already voided sale without changing stock', async () => {
+    tx.sale.findFirst.mockResolvedValue({
+      ...aSale({ id: 'sale-a', businessId: 'business-a' }),
+      status: 'VOIDED',
+      items: [aSaleItem({ productId: 'product-a', quantity: 2 })],
+    });
+
+    await expect(service.void('sale-a', {
+      id: 'owner-a',
+      businessId: 'business-a',
+      role: UserRole.OWNER,
+    })).rejects.toThrow(ConflictException);
+    expect(tx.sale.updateMany).not.toHaveBeenCalled();
+    expect(tx.product.updateMany).not.toHaveBeenCalled();
+    expect(tx.stockMovement.create).not.toHaveBeenCalled();
   });
 });
