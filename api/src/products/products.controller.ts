@@ -48,8 +48,8 @@ export class ProductsController {
 
   @Patch(':id')
   @Roles(UserRole.OWNER)
-  update(@Param('id') id: string, @Body() dto: UpdateProductDto, @Req() req: Request & { user: { businessId: string } }) {
-    return this.productsService.update(id, dto, req.user.businessId);
+  update(@Param('id') id: string, @Body() dto: UpdateProductDto, @Req() req: Request & { user: { businessId: string; id: string } }) {
+    return this.productsService.update(id, dto, req.user.businessId, req.user.id);
   }
 
   @Delete(':id')

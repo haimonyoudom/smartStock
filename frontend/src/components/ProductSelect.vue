@@ -31,6 +31,9 @@ const filteredProducts = computed(() => products.filter((p) =>
         <small class="text-muted d-block" style="font-size: 11px">
           ${{ product.sellingPrice.toFixed(2) }} · {{ product.stockQuantity }} {{ t('in stock') }}
         </small>
+        <small class="text-muted d-block text-break" style="font-size: 10px">
+          {{ t('SKU') }}: {{ product.sku }}
+        </small>
       </div>
       <button
         type="button"

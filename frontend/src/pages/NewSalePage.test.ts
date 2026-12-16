@@ -60,13 +60,20 @@ describe('NewSalePage', () => {
     expect(wrapper.text()).toContain('New Sale')
     expect(wrapper.text()).toContain('Coffee')
     expect(wrapper.text()).toContain('$3.25')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Your cart is empty.')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$0.00')
 
     await wrapper.findAll('button').find((button) => button.text().includes('Add'))?.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Coffee')
-    expect(wrapper.text()).toContain('$3.25')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Product ID: product-a')
+    expect(wrapper.find('.cart-table tbody').text()).not.toContain('Your cart is empty.')
     expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
+
+    await wrapper.find('.stepper-value').setValue('3')
+    expect(wrapper.find<HTMLInputElement>('.stepper-value').element.value).toBe('3')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$9.75')
   })
 
   it('shows an API error and keeps the cart when checkout fails', async () => {
@@ -84,5 +91,62 @@ describe('NewSalePage', () => {
       paymentMethod: 'CASH',
     })
     expect(wrapper.text()).toContain('Could not save sale: Insufficient stock')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
+  })
+
+  it('submits a successful sale and clears the cart', async () => {
+    salesApi.create.mockResolvedValue({
+      id: 'sale-a',
+      saleNumber: 'SALE-001',
+      businessId: 'business-a',
+      saleDate: '2026-12-13T00:00:00.000Z',
+      totalAmount: 3.25,
+      paymentMethod: 'CASH',
+      createdById: 'owner-a',
+      status: 'COMPLETED',
+      items: [{
+        id: 'item-a',
+        saleId: 'sale-a',
+        productId: 'product-a',
+        quantity: 1,
+        unitPrice: 3.25,
+        subtotal: 3.25,
+      }],
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.findAll('button').find((button) => button.text().includes('Add'))?.trigger('click')
+    await wrapper.find('#payment-method').setValue('CASH')
+    await wrapper.findAll('button').find((button) => button.text().includes('Complete sale'))?.trigger('click')
+    await flushPromises()
+
+    expect(salesApi.create).toHaveBeenCalledWith({
+      items: [{ productId: 'product-a', quantity: 1 }],
+      paymentMethod: 'CASH',
+    })
+    expect(wrapper.text()).toContain('Sale recorded')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Your cart is empty.')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$0.00')
+  })
+
+  it('prevents adding more than the available stock', async () => {
+    productsApi.list.mockResolvedValue([{ ...product, stockQuantity: 1 }])
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const addButton = wrapper.findAll('button').find((button) => button.text().includes('Add'))
+    await addButton?.trigger('click')
+    await addButton?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.cart-table tbody tr').exists()).toBe(true)
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find<HTMLInputElement>('.cart-table tbody .stepper-value').element.value).toBe('1')
+    expect(wrapper.find('.cart-table tbody button[aria-label="Increase quantity"]').attributes('disabled'))
+      .toBeDefined()
+    expect(wrapper.text()).toContain('Not enough stock: Coffee (1 left)')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
   })
 })

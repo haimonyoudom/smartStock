@@ -5,6 +5,7 @@ import { salesApi } from '@/api/sales'
 import { usersApi, type UserSummary } from '@/api/users'
 import { locale, useI18n } from '@/i18n'
 import type { Product, Sale } from '@/types'
+import RevenueTrendChart from '@/components/RevenueTrendChart.vue'
 
 type TrendPeriod = 'daily' | 'weekly' | 'monthly'
 
@@ -104,17 +105,8 @@ const revenuePoints = computed(() => {
   })
 })
 
-const chartCoordinates = computed(() => {
-  const maxAmount = Math.max(...revenuePoints.value.map((point) => point.amount), 1)
-  const lastIndex = Math.max(revenuePoints.value.length - 1, 1)
-  return revenuePoints.value.map((point, index) => ({
-    ...point,
-    x: 24 + (index / lastIndex) * 632,
-    y: 145 - (point.amount / maxAmount) * 120,
-  }))
-})
-
-const chartPolyline = computed(() => chartCoordinates.value.map(({ x, y }) => `${x},${y}`).join(' '))
+const revenueLabels = computed(() => revenuePoints.value.map((point) => point.label))
+const revenueAmounts = computed(() => revenuePoints.value.map((point) => point.amount))
 
 async function loadDashboard() {
   status.value = 'loading'
@@ -210,31 +202,12 @@ onMounted(loadDashboard)
             {{ t('No completed sales to chart yet.') }}
           </div>
           <template v-else>
-            <div class="chart-wrap">
-              <svg
-                class="revenue-chart"
-                viewBox="0 0 680 170"
-                role="img"
-                :aria-label="t('Revenue trend chart')"
-                preserveAspectRatio="none"
-              >
-                <line x1="24" y1="145" x2="656" y2="145" stroke="#e5eaf2" />
-                <polyline :points="chartPolyline" fill="none" stroke="#3867ed" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                <circle
-                  v-for="(point, index) in chartCoordinates"
-                  :key="`${point.label}-${index}`"
-                  :cx="point.x"
-                  :cy="point.y"
-                  r="4"
-                  fill="#3867ed"
-                >
-                  <title>{{ point.label }}: {{ money(point.amount) }}</title>
-                </circle>
-              </svg>
-            </div>
-            <div class="chart-labels" aria-hidden="true">
-              <span v-for="(point, index) in revenuePoints" :key="index">{{ point.label }}</span>
-            </div>
+            <RevenueTrendChart
+              :labels="revenueLabels"
+              :amounts="revenueAmounts"
+              :format-amount="money"
+              :chart-label="t('Revenue trend chart')"
+            />
           </template>
         </div>
       </section>
@@ -327,32 +300,6 @@ onMounted(loadDashboard)
   font-weight: 700;
 }
 
-.chart-wrap {
-  width: 100%;
-  overflow: hidden;
-}
-
-.revenue-chart {
-  display: block;
-  width: 100%;
-  height: 190px;
-  overflow: visible;
-}
-
-.chart-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  color: #748198;
-  font-size: 10px;
-}
-
-.chart-labels span {
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-}
-
 .empty-chart {
   display: grid;
   min-height: 190px;
@@ -360,4 +307,5 @@ onMounted(loadDashboard)
   border-radius: 8px;
   background: #f7f9fc;
 }
+
 </style>

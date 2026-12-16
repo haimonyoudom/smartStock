@@ -162,7 +162,11 @@ function printReceipt() {
             </thead>
             <tbody>
               <tr v-for="item in savedSale.items" :key="item.id">
-                <td>{{ productName(item.productId) }} <small class="text-muted">{{ `$${item.unitPrice.toFixed(2)} ${t('each')}` }}</small></td>
+                <td>
+                  {{ productName(item.productId) }}
+                  <small class="d-block text-muted">{{ t('Product ID') }}: {{ item.productId }}</small>
+                  <small class="text-muted">{{ `$${item.unitPrice.toFixed(2)} ${t('each')}` }}</small>
+                </td>
                 <td class="text-center">{{ item.quantity }}</td>
                 <td class="text-end">{{ `$${item.subtotal.toFixed(2)}` }}</td>
               </tr>

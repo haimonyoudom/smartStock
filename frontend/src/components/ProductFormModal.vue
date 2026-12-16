@@ -4,6 +4,8 @@ import { validateProduct, type ProductForm } from '@/validation'
 import type { Product } from '@/types'
 import { useI18n } from '@/i18n'
 
+type ProductFormSubmission = ProductForm & { reason: string }
+
 const { t } = useI18n()
 const props = defineProps<{
   product: Product | null // null means add
@@ -12,7 +14,7 @@ const props = defineProps<{
   serverError: string | null
 }>()
 const emit = defineEmits<{
-  save: [data: ProductForm]
+  save: [data: ProductFormSubmission]
   cancel: []
 }>()
 
@@ -26,15 +28,35 @@ const form = reactive<ProductForm>({
 })
 
 const submitted = ref(false)
+const stockReason = ref('')
+const stockChanged = computed(() => props.product !== null && form.stockQuantity !== props.product.stockQuantity)
 
 // when editing, the product's own SKU is not a duplicate
 const others = computed(() => props.takenSkus.filter((s) => s !== props.product?.sku.toUpperCase()))
 const errors = computed(() => validateProduct(form, others.value))
+const stockReasonError = computed(() => stockChanged.value && stockReason.value.trim().length < 2)
 
 function onSubmit() {
   submitted.value = true
-  if (Object.keys(errors.value).length > 0) return
-  emit('save', { ...form, name: form.name.trim(), sku: form.sku.trim() })
+  if (Object.keys(errors.value).length > 0 || stockReasonError.value) return
+  emit('save', {
+    ...form,
+    name: form.name.trim(),
+    sku: form.sku.trim(),
+    reason: stockReason.value.trim(),
+  })
+}
+
+function generateSku() {
+  const prefix = form.name.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'PRD'
+  const usedSkus = new Set(props.takenSkus.map((sku) => sku.toUpperCase()))
+  let sequence = 1
+  let sku = `${prefix}-${String(sequence).padStart(3, '0')}`
+  while (usedSkus.has(sku)) {
+    sequence += 1
+    sku = `${prefix}-${String(sequence).padStart(3, '0')}`
+  }
+  form.sku = sku
 }
 </script>
 
@@ -70,7 +92,18 @@ function onSubmit() {
 
             <!-- SKU -->
             <div>
-              <label class="form-label small fw-semibold text-dark">{{ t('SKU') }}</label>
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <label class="form-label small fw-semibold text-dark mb-1">{{ t('SKU') }}</label>
+                <button
+                  v-if="!product"
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary mb-1"
+                  :disabled="pending"
+                  @click="generateSku"
+                >
+                  {{ t('Generate SKU') }}
+                </button>
+              </div>
               <input v-model="form.sku" class="form-control" :placeholder="t('e.g. PRD-001')" />
               <p v-if="submitted && errors.sku" class="text-danger small mb-0 mt-1">{{ t(errors.sku) }}</p>
             </div>
@@ -90,6 +123,21 @@ function onSubmit() {
               <input v-model.number="form.stockQuantity" class="form-control" type="number" />
               <p v-if="submitted && errors.stockQuantity" class="text-danger small mb-0 mt-1">
                 {{ t(errors.stockQuantity) }}
+              </p>
+            </div>
+
+            <div v-if="stockChanged">
+              <label class="form-label small fw-semibold text-dark">{{ t('Reason') }}</label>
+              <textarea
+                v-model="stockReason"
+                class="form-control"
+                :placeholder="t('Why is the stock quantity changing?')"
+                maxlength="100"
+                rows="2"
+                required
+              />
+              <p v-if="submitted && stockReasonError" class="text-danger small mb-0 mt-1">
+                {{ t('A reason of at least 2 characters is required when changing stock.') }}
               </p>
             </div>
 

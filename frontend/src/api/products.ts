@@ -6,7 +6,7 @@ export const productsApi = {
   get: (id: string) => http<Product>(`/products/${id}`),
   create: (data: Omit<Product, 'id'>) =>
     http<Product>('/products', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: Partial<Product>) =>
+  update: (id: string, data: Partial<Product> & { reason?: string }) =>
     http<Product>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   adjustStock: (id: string, quantityChange: number, reason: string) =>
     http<Product>(`/products/${id}/adjust-stock`, {

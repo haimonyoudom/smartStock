@@ -48,7 +48,7 @@ describe('ProductsService', () => {
     prisma.product.findFirst.mockResolvedValue({ id: 'product-a' });
     prisma.product.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(service.update('product-a', { name: 'Updated' }, 'business-a'))
+    await expect(service.update('product-a', { name: 'Updated' }, 'business-a', 'owner-a'))
       .rejects.toThrow(NotFoundException);
     expect(prisma.product.updateMany).toHaveBeenCalledWith({
       where: { id: 'product-a', businessId: 'business-a' },
@@ -108,8 +108,75 @@ describe('ProductsService', () => {
   it('rejects product updates with an empty DTO', async () => {
     prisma.product.findFirst.mockResolvedValue(aProduct({ id: 'product-a', businessId: 'business-a' }));
 
-    await expect(service.update('product-a', {}, 'business-a')).rejects.toThrow(BadRequestException);
+    await expect(service.update('product-a', {}, 'business-a', 'owner-a')).rejects.toThrow(BadRequestException);
     expect(prisma.product.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('requires a reason and records stock changes made while editing', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 4,
+    }));
+    prisma.product.updateMany.mockResolvedValue({ count: 1 });
+    prisma.stockMovement.create.mockResolvedValue({});
+    prisma.product.findUniqueOrThrow.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 7,
+    }));
+
+    await expect(service.update('product-a', {
+      stockQuantity: 7,
+      reason: '  Restock  ',
+    }, 'business-a', 'owner-a')).resolves.toMatchObject({ stockQuantity: 7 });
+
+    expect(prisma.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 'product-a', businessId: 'business-a', stockQuantity: 4 },
+      data: { stockQuantity: 7 },
+    });
+    expect(prisma.stockMovement.create).toHaveBeenCalledWith({
+      data: {
+        businessId: 'business-a',
+        productId: 'product-a',
+        userId: 'owner-a',
+        movementType: 'ADJUSTMENT',
+        quantityChange: 3,
+        reason: 'Restock',
+      },
+    });
+  });
+
+  it('does not require a reason or record movement when edited stock is unchanged', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 4,
+    }));
+    prisma.product.updateMany.mockResolvedValue({ count: 1 });
+    prisma.product.findUniqueOrThrow.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 4,
+    }));
+
+    await service.update('product-a', { stockQuantity: 4 }, 'business-a', 'owner-a');
+
+    expect(prisma.stockMovement.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stock change without a reason', async () => {
+    prisma.product.findFirst.mockResolvedValue(aProduct({
+      id: 'product-a',
+      businessId: 'business-a',
+      stockQuantity: 4,
+    }));
+
+    await expect(service.update('product-a', {
+      stockQuantity: 7,
+    }, 'business-a', 'owner-a')).rejects.toThrow(BadRequestException);
+    expect(prisma.product.updateMany).not.toHaveBeenCalled();
+    expect(prisma.stockMovement.create).not.toHaveBeenCalled();
   });
 
   it('returns not found when no product is archived', async () => {

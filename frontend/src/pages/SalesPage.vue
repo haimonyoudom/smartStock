@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { usersApi, type UserSummary } from '@/api/users'
+import RevenueTrendChart from '@/components/RevenueTrendChart.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { PaymentMethod, Product, Sale } from '@/types'
 import { locale, useI18n } from '@/i18n'
@@ -110,17 +111,8 @@ const trendPoints = computed(() => {
   })
 })
 
-const trendCoordinates = computed(() => {
-  const maxAmount = Math.max(...trendPoints.value.map((point) => point.amount), 1)
-  const lastIndex = Math.max(trendPoints.value.length - 1, 1)
-  return trendPoints.value.map((point, index) => ({
-    ...point,
-    x: 24 + (index / lastIndex) * 632,
-    y: 145 - (point.amount / maxAmount) * 120,
-  }))
-})
-
-const trendPolyline = computed(() => trendCoordinates.value.map(({ x, y }) => `${x},${y}`).join(' '))
+const trendLabels = computed(() => trendPoints.value.map((point) => point.label))
+const trendAmounts = computed(() => trendPoints.value.map((point) => point.amount))
 
 function paymentMethodLabel(method: PaymentMethod | null) {
   if (!method) return t('Not recorded')
@@ -385,31 +377,12 @@ onMounted(loadSales)
             {{ t('No completed sales to chart yet.') }}
           </div>
           <template v-else>
-            <div class="trend-chart-wrap">
-              <svg
-                class="trend-chart"
-                viewBox="0 0 680 170"
-                role="img"
-                :aria-label="t('Revenue trend chart')"
-                preserveAspectRatio="none"
-              >
-                <line x1="24" y1="145" x2="656" y2="145" stroke="#e5eaf2" />
-                <polyline :points="trendPolyline" fill="none" stroke="#3867ed" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                <circle
-                  v-for="(point, index) in trendCoordinates"
-                  :key="`${point.label}-${index}`"
-                  :cx="point.x"
-                  :cy="point.y"
-                  r="4"
-                  fill="#3867ed"
-                >
-                  <title>{{ point.label }}: {{ money(point.amount) }}</title>
-                </circle>
-              </svg>
-            </div>
-            <div class="trend-labels" aria-hidden="true">
-              <span v-for="(point, index) in trendPoints" :key="index">{{ point.label }}</span>
-            </div>
+            <RevenueTrendChart
+              :labels="trendLabels"
+              :amounts="trendAmounts"
+              :format-amount="money"
+              :chart-label="t('Revenue trend chart')"
+            />
           </template>
         </div>
       </section>
@@ -584,29 +557,8 @@ tbody tr[role='button'] {
     background: #fff;
   }
 
-  .trend-chart-wrap {
-    overflow: hidden;
-  }
-
-  .trend-chart {
-    display: block;
-    width: 100%;
+  :deep(.revenue-chart-container) {
     height: 170px;
-    overflow: visible;
-  }
-
-  .trend-labels {
-    display: flex;
-    justify-content: space-between;
-    gap: 4px;
-    color: #748198;
-    font-size: 10px;
-  }
-
-  .trend-labels span {
-    overflow: hidden;
-    text-align: center;
-    text-overflow: ellipsis;
   }
 
   .empty-trend {

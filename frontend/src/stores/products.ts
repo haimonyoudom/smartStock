@@ -41,6 +41,10 @@ export const useProductsStore = defineStore('products', () => {
     else products.value[i] = product
   }
 
+  async function refreshMovements() {
+    stockMovements.value = await stockMovementsApi.list()
+  }
+
   async function adjustStock(productId: string, change: number, reason: string): Promise<AdjustResult> {
     const product = products.value.find((p) => p.id === productId)
     if (!product) return { ok: false, error: 'Product not found.' }
@@ -75,5 +79,5 @@ export const useProductsStore = defineStore('products', () => {
   async function load() {
   if (status.value === 'idle' || status.value === 'error') await fetchAll()
 }
-  return { products, stockMovements, status, error, byId, lowStock, fetchAll, replace, adjustStock,load }
+  return { products, stockMovements, status, error, byId, lowStock, fetchAll, replace, refreshMovements, adjustStock,load }
 })

@@ -399,6 +399,33 @@ describe('Vendra API E2E', () => {
         expect(body[0]).toMatchObject({ movementType: 'ADJUSTMENT', quantityChange: 1 });
       });
     });
+
+    it('requires a reason and records stock changes made through product editing', async () => {
+      const { agent, user } = await registerOwner('Product Stock Edit');
+      const product = await createProduct(agent, { stockQuantity: 4 });
+
+      await agent.patch(`/products/${product.body.id}`).send({
+        stockQuantity: 7,
+      }).expect(400);
+      await agent.get(`/products/${product.body.id}`).expect(200)
+        .expect(({ body }) => expect(body.stockQuantity).toBe(4));
+
+      await agent.patch(`/products/${product.body.id}`).send({
+        stockQuantity: 7,
+        reason: 'Stock count correction',
+      }).expect(200).expect(({ body }) => expect(body.stockQuantity).toBe(7));
+
+      await agent.get(`/stockMovements?productId=${product.body.id}`).expect(200).expect(({ body }) => {
+        expect(body).toHaveLength(1);
+        expect(body[0]).toMatchObject({
+          productId: product.body.id,
+          userId: user.id,
+          movementType: 'ADJUSTMENT',
+          quantityChange: 3,
+          reason: 'Stock count correction',
+        });
+      });
+    });
   });
 
   describe('Cashier session lifecycle', () => {

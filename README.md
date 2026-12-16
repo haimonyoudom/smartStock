@@ -116,7 +116,7 @@ npm run test:e2e
 
 `npm run test:e2e` requires a dedicated PostgreSQL test database. Configure `DATABASE_URL`, `TEST_DATABASE_URL`, and `JWT_SECRET` in `api/.env.test`. The E2E setup loads this file and only permits a localhost PostgreSQL URL at port `5433` for `/smartstock_test`, preventing tests from connecting to a production or development database. Start PostgreSQL with `npm run docker:db` and apply migrations to the test database with `npx prisma migrate deploy` before running the suite.
 
-The unit suite covers authentication, authorization, tenant isolation, product rules, sales calculations and stock updates, cashier management, and stock movements.
+Backend unit tests cover auth/session failures, role and tenant authorization, product validation and stock adjustments, sale rounding/stock checks/voiding, and cashier account rules. Backend E2E tests cover auth, product/sale/user routes, stock adjustments, cashier history, concurrent sales, and cross-business isolation. Frontend tests cover locale switching and the New Sale page's initial/cart totals, stock limits, successful checkout, and API error handling.
 
 For frontend component tests:
 
@@ -124,16 +124,15 @@ For frontend component tests:
 cd frontend
 npm install
 npm test
-npm run test:unit
 npm run type-check
 npm run build
 ```
 
-Frontend tests run in jsdom and mock API calls and Pinia stores. The component suite covers locale behavior and the New Sale page's product selection, cart totals, checkout, and API error handling.
+Frontend tests run in jsdom and mock API calls and Pinia stores.
 
 ## Documentation
 
 - [API setup guide](api/README.md)
 - [Database ERD](docs/erd.md)
 - [API contract](docs/api-contract.md)
-- [Postman testing guide](docs/postman-testing.md)
+- [Postman testing guide](docs/testing/postman-testing.md)

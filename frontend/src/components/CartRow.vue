@@ -15,6 +15,9 @@ const emit = defineEmits<{ 'update-quantity': [quantity: number]; remove: [] }>(
       <strong class="d-block text-dark text-truncate" style="font-size: 13px; max-width: 140px">
         {{ line.name }}
       </strong>
+      <small class="text-muted d-block text-break" style="font-size: 10px">
+        {{ t('Product ID') }}: {{ line.productId }}
+      </small>
       <!-- Unit price under name on mobile (< 576px) -->
       <small class="text-muted d-sm-none" style="font-size: 11px">
         ${{ line.unitPrice.toFixed(2) }} {{ t('ea') }}

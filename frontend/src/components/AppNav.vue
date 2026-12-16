@@ -78,7 +78,7 @@ watch(() => route.path, () => {
           class="sidebar-link nav-link d-flex align-items-center gap-2"
           @click="closeMenu"
         >
-          <span class="nav-icon-text" aria-hidden="true">⌂</span> {{ t('Dashboard') }}
+          <img src="/dashboard.svg" class="nav-icon" aria-hidden="true" /> {{ t('Dashboard') }}
         </RouterLink>
         <RouterLink
           to="/products"
@@ -158,7 +158,7 @@ watch(() => route.path, () => {
         to="/dashboard"
         class="sidebar-link nav-link d-flex align-items-center gap-2"
       >
-        <span class="nav-icon-text" aria-hidden="true">⌂</span> {{ t('Dashboard') }}
+        <img src="/dashboard.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Dashboard') }}
       </RouterLink>
       <RouterLink to="/products" class="sidebar-link nav-link d-flex align-items-center gap-2">
         <img src="/product.svg" alt="" class="nav-icon" aria-hidden="true" /> {{ t('Products') }}

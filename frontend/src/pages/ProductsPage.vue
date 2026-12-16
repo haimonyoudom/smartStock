@@ -47,15 +47,30 @@ function onEdit(product: Product) {
   showForm.value = true
 }
 
-async function onSave(data: ProductForm) {
+async function onSave(data: ProductForm & { reason: string }) {
   saving.value = true
   serverError.value = null
   try {
+    const { reason, ...productData } = data
+    const stockChanged = editingProduct.value !== null
+      && productData.stockQuantity !== editingProduct.value.stockQuantity
     const saved = editingProduct.value
-      ? await productsApi.update(editingProduct.value.id, data)
-      : await productsApi.create(data)
+      ? await productsApi.update(editingProduct.value.id, {
+        ...productData,
+        ...(stockChanged ? { reason } : {}),
+      })
+      : await productsApi.create(productData)
     productsStore.replace(saved)
     showForm.value = false
+    if (stockChanged) {
+      try {
+        await productsStore.refreshMovements()
+      } catch (e) {
+        message.value = e instanceof Error
+          ? `Product saved, but movement history could not be refreshed: ${e.message}`
+          : t('Product saved, but movement history could not be refreshed.')
+      }
+    }
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : t('Could not save the product.')
   } finally {

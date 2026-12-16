@@ -39,13 +39,52 @@ export class ProductsService {
       throw error;
     }
   }
-  async update(id: string, dto: UpdateProductDto, businessId: string) {
-    await this.findOne(id, businessId);
-    if (!Object.keys(dto).length) throw new BadRequestException('At least one field is required');
+  async update(id: string, dto: UpdateProductDto, businessId: string, userId: string) {
+    const { reason, ...data } = dto;
+    if (!Object.keys(data).length) throw new BadRequestException('At least one field is required');
     try {
-      const updated = await this.prisma.product.updateMany({ where: { id, businessId }, data: dto });
-      if (updated.count !== 1) throw new NotFoundException(`Product ${id} not found`);
-      return this.findOne(id, businessId);
+      return await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        const product = await tx.product.findFirst({ where: { id, businessId } });
+        if (!product) throw new NotFoundException(`Product ${id} not found`);
+
+        const quantityChange = data.stockQuantity === undefined
+          ? 0
+          : data.stockQuantity - product.stockQuantity;
+        const movementReason = reason?.trim();
+        if (quantityChange !== 0 && (!movementReason || movementReason.length < 2)) {
+          throw new BadRequestException('A reason is required when changing stock');
+        }
+
+        const updated = await tx.product.updateMany({
+          where: {
+            id,
+            businessId,
+            ...(quantityChange !== 0 ? { stockQuantity: product.stockQuantity } : {}),
+          },
+          data,
+        });
+        if (updated.count !== 1) {
+          if (quantityChange !== 0) {
+            throw new ConflictException('Stock changed while editing; refresh the product and try again');
+          }
+          throw new NotFoundException(`Product ${id} not found`);
+        }
+
+        if (quantityChange !== 0) {
+          await tx.stockMovement.create({
+            data: {
+              businessId,
+              productId: id,
+              userId,
+              movementType: 'ADJUSTMENT',
+              quantityChange,
+              reason: movementReason,
+            },
+          });
+        }
+
+        return tx.product.findUniqueOrThrow({ where: { id } });
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && 'code' in error && error.code === 'P2002') {
         throw new ConflictException('SKU is already in use');

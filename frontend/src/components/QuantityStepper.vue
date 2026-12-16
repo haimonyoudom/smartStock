@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { useI18n } from '@/i18n'
 
-withDefaults(defineProps<{ modelValue: number; min?: number; max?: number }>(), {
+const props = withDefaults(defineProps<{ modelValue: number; min?: number; max?: number }>(), {
   min: 1,
   max: Infinity,
 })
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 const { t } = useI18n()
+
+function updateQuantity(event: Event) {
+  const input = event.currentTarget
+  if (!(input instanceof HTMLInputElement)) return
+
+  const quantity = input.valueAsNumber
+  if (Number.isInteger(quantity) && quantity >= props.min && quantity <= props.max) {
+    emit('update:modelValue', quantity)
+  } else {
+    input.value = String(props.modelValue)
+  }
+}
 </script>
 
 <template>
@@ -18,7 +30,16 @@ const { t } = useI18n()
       :aria-label="t('Decrease quantity')"
       @click="emit('update:modelValue', modelValue - 1)"
     >-</button>
-    <span class="stepper-value">{{ modelValue }}</span>
+    <input
+      class="stepper-value"
+      type="number"
+      :value="modelValue"
+      :min="min"
+      :max="max"
+      step="1"
+      :aria-label="t('Quantity')"
+      @change="updateQuantity"
+    />
     <button
       type="button"
       class="stepper-btn"
@@ -66,17 +87,26 @@ const { t } = useI18n()
 }
 
 .stepper-value {
-  width: 28px;
+  width: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   text-align: center;
   font-size: 12px;
   font-weight: 700;
   color: #1e293b;
-  user-select: none;
+  appearance: textfield;
+}
+
+.stepper-value::-webkit-inner-spin-button,
+.stepper-value::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
 }
 
 @media (min-width: 576px) {
   .stepper-wrap {
-    max-width: 96px;
+    max-width: 110px;
   }
   .stepper-btn {
     width: 30px;
@@ -84,7 +114,7 @@ const { t } = useI18n()
     font-size: 15px;
   }
   .stepper-value {
-    width: 34px;
+    width: 50px;
     font-size: 13px;
   }
 }

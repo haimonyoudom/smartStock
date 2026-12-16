@@ -32,6 +32,11 @@ export class UpdateProductDto {
   stockQuantity?: number;
 
   @IsOptional()
+  @IsString()
+  @Length(2, 100)
+  reason?: string;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   lowStockThreshold?: number;
