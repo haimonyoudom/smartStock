@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { usersApi, type UserSummary } from '@/api/users'
+import { fetchAllPages } from '@/api/pagination'
 import { locale, useI18n } from '@/i18n'
 import type { Product, Sale } from '@/types'
 import RevenueTrendChart from '@/components/RevenueTrendChart.vue'
@@ -113,9 +114,9 @@ async function loadDashboard() {
   error.value = null
   try {
     const [productList, saleList, userList] = await Promise.all([
-      productsApi.list(),
-      salesApi.list(),
-      usersApi.list(),
+      fetchAllPages((query) => productsApi.list(query)),
+      fetchAllPages((query) => salesApi.list(query)),
+      fetchAllPages((query) => usersApi.list(query)),
     ])
     products.value = productList
     sales.value = saleList

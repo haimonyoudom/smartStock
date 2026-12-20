@@ -66,8 +66,8 @@ describe('mobile inventory views', () => {
   })
 
   it('renders compact dashboard cards alongside desktop tables', async () => {
-    productsApiMock.list.mockResolvedValue([product])
-    salesApiMock.list.mockResolvedValue([{
+    productsApiMock.list.mockResolvedValue({ items: [product], total: 1, page: 1, pageSize: 100 })
+    salesApiMock.list.mockResolvedValue({ items: [{
       id: 'sale-a',
       saleNumber: 'SALE-001234',
       businessId: 'business-a',
@@ -77,15 +77,14 @@ describe('mobile inventory views', () => {
       createdById: 'cashier-a',
       status: 'COMPLETED',
       items: [],
-    }])
-    usersApiMock.list.mockResolvedValue([{
+    }], total: 1, page: 1, pageSize: 100 })
+    usersApiMock.list.mockResolvedValue({ items: [{
       id: 'cashier-a',
-      businessId: 'business-a',
       name: 'Sokha Lim',
       email: 'cashier@example.test',
       role: 'CASHIER',
       active: true,
-    }])
+    }], total: 1, page: 1, pageSize: 100 })
 
     const wrapper = mount(DashboardPage, {
       global: {
@@ -101,6 +100,9 @@ describe('mobile inventory views', () => {
     expect(wrapper.get('.dashboard-mobile-sales').text()).toContain('$12.50')
     expect(wrapper.get('.dashboard-mobile-sales').text()).toContain('#SALE-001')
     expect(wrapper.get('.dashboard-mobile-sales').text()).toContain('Sokha Lim')
+    expect(productsApiMock.list).toHaveBeenCalledWith({ page: 1, pageSize: 100 })
+    expect(salesApiMock.list).toHaveBeenCalledWith({ page: 1, pageSize: 100 })
+    expect(usersApiMock.list).toHaveBeenCalledWith({ page: 1, pageSize: 100 })
 
     wrapper.unmount()
   })

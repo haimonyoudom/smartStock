@@ -41,7 +41,7 @@ describe('SalesPage receipt details', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     setLocale('en')
-    productsApi.list.mockResolvedValue([{
+    productsApi.list.mockResolvedValue({ items: [{
       id: 'product-a',
       name: 'Coffee',
       sku: 'COF-1',
@@ -49,9 +49,9 @@ describe('SalesPage receipt details', () => {
       stockQuantity: 5,
       lowStockThreshold: 1,
       active: true,
-    }])
-    salesApi.list.mockResolvedValue([sale])
-    usersApi.list.mockResolvedValue([])
+    }], total: 1, page: 1, pageSize: 100 })
+    salesApi.list.mockResolvedValue({ items: [sale], total: 1, page: 1, pageSize: 100 })
+    usersApi.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 })
   })
 
   it('collapses long history receipts at mobile and tablet limits and can expand them', async () => {

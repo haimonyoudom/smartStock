@@ -33,8 +33,8 @@ describe('NewSalePage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    productsApi.list.mockResolvedValue([product])
-    stockMovementsApi.list.mockResolvedValue([])
+    productsApi.list.mockResolvedValue({ items: [product], total: 1, page: 1, pageSize: 100 })
+    stockMovementsApi.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 })
   })
 
   function mountPage() {

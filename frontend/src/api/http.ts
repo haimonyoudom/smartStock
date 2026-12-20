@@ -11,14 +11,21 @@ export class ApiError extends Error {
 }
 
 export async function http<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(BASE_URL + path, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
-  })
+  const { headers, ...requestOptions } = options
+  let res: Response
+  try {
+    res = await fetch(BASE_URL + path, {
+      ...requestOptions,
+      credentials: requestOptions.credentials ?? 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(0, 'Unable to reach the Vendra API. Check your connection and API URL.')
+  }
 
   const contentType = res.headers.get('content-type') ?? ''
   const body = contentType.includes('application/json') ? await res.json() : undefined

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useProductsStore } from '@/stores/products'
@@ -19,10 +19,25 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const productsStore = useProductsStore()
 const { products, status, error } = storeToRefs(productsStore)
+const search = ref('')
+const page = ref(1)
+const pageSize = 10
 
 onMounted(() => productsStore.fetchAll())
 
 const canManage = computed(() => auth.currentUser?.role === 'OWNER')
+const filteredProducts = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase()
+  return products.value.filter((product) =>
+    !query || `${product.name} ${product.sku}`.toLocaleLowerCase().includes(query),
+  )
+})
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredProducts.value.length / pageSize)))
+const visibleProducts = computed(() =>
+  filteredProducts.value.slice((page.value - 1) * pageSize, page.value * pageSize),
+)
+watch(search, () => { page.value = 1 })
+watch(pageCount, (count) => { if (page.value > count) page.value = count })
 const message = ref('')
 const showForm = ref(false)
 const editingProduct = ref<Product | null>(null)
@@ -165,7 +180,17 @@ function onHistory(product: Product) {
       <div class="card-body pb-0">
         <div class="d-flex justify-content-between align-items-center mb-3 px-1">
           <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Products') }}</h2>
-          <span class="text-muted" style="font-size: 12px">{{ products.length }} {{ t('products') }}</span>
+          <span class="text-muted" style="font-size: 12px">{{ filteredProducts.length }} {{ t('products') }}</span>
+        </div>
+        <div class="px-1 pb-3">
+          <label class="visually-hidden" for="products-search">{{ t('Search products') }}</label>
+          <input
+            id="products-search"
+            v-model="search"
+            class="form-control"
+            type="search"
+            :placeholder="t('Search by product name or SKU')"
+          />
         </div>
       </div>
 
@@ -178,18 +203,25 @@ function onHistory(product: Product) {
         </button>
       </div>
 
-      <p v-else-if="status === 'success' && products.length === 0" class="text-muted px-4 pb-3">
-        {{ t('No products yet. Add your first one.') }}
+      <p v-else-if="status === 'success' && filteredProducts.length === 0" class="text-muted px-4 pb-3">
+        {{ products.length === 0 ? t('No products yet. Add your first one.') : t('No products match your search.') }}
       </p>
 
       <ProductTable
         v-else-if="status === 'success'"
-        :products="products"
+        :products="visibleProducts"
         :can-manage="canManage"
         @edit="onEdit"
         @adjust="onAdjust"
         @history="onHistory"
       />
+      <div v-if="status === 'success' && filteredProducts.length > 0" class="d-flex justify-content-between align-items-center gap-2 p-3">
+        <span class="small text-muted">{{ t('Page') }} {{ page }} / {{ pageCount }}</span>
+        <div class="btn-group btn-group-sm" role="group" :aria-label="t('Product pages')">
+          <button class="btn btn-outline-secondary" type="button" :disabled="page <= 1" @click="page--">{{ t('Previous') }}</button>
+          <button class="btn btn-outline-secondary" type="button" :disabled="page >= pageCount" @click="page++">{{ t('Next') }}</button>
+        </div>
+      </div>
     </div>
 
     <p v-if="message" class="mt-3 text-danger small">{{ message }}</p>

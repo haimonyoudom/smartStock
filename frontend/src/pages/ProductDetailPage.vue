@@ -41,7 +41,10 @@ function formatType(type: string) {
     </RouterLink>
 
     <p v-if="status === 'loading' || status === 'idle'" class="text-muted py-3">{{ t('Loading...') }}</p>
-    <p v-else-if="status === 'error'" class="text-danger py-3">{{ t('Could not load the product.') }}</p>
+    <div v-else-if="status === 'error'" class="alert alert-danger" role="alert">
+      <p class="mb-2">{{ store.error ?? t('Could not load the product.') }}</p>
+      <button class="btn btn-sm btn-outline-danger" type="button" @click="store.fetchAll()">{{ t('Try again') }}</button>
+    </div>
 
     <div v-else-if="!product" class="card border-0 shadow-sm p-4">
       <h2 style="font-size: 18px">{{ t('Product not found') }}</h2>

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { usersApi, type UserSummary } from '@/api/users'
+import { fetchAllPages } from '@/api/pagination'
 import RevenueTrendChart from '@/components/RevenueTrendChart.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { PaymentMethod, Product, Sale } from '@/types'
@@ -33,6 +34,8 @@ const showAllReceiptItems = ref(false)
 const mobileSalesList = ref<HTMLElement | null>(null)
 const cashierNamesThatFit = ref(new Set<string>())
 const trendPeriod = ref<TrendPeriod>('daily')
+const page = ref(1)
+const pageSize = 10
 
 const paymentMethods: (PaymentMethod | null)[] = ['CASH', 'KHQR', 'BANK_TRANSFER', 'CARD', 'OTHER', null]
 
@@ -60,6 +63,10 @@ const filteredSales = computed(() =>
           || `${sale.saleNumber} ${sale.id} ${cashierName(sale)}`.toLocaleLowerCase().includes(applied.value.search))
     })
     .sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
+)
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredSales.value.length / pageSize)))
+const visibleSales = computed(() =>
+  filteredSales.value.slice((page.value - 1) * pageSize, page.value * pageSize),
 )
 
 const completedSales = computed(() => filteredSales.value.filter((sale) => sale.status === 'COMPLETED'))
@@ -147,14 +154,14 @@ async function loadSales() {
   usersError.value = null
   try {
     const [saleRecords, productRecords] = await Promise.all([
-      salesApi.list(),
-      productsApi.list(),
+      fetchAllPages((query) => salesApi.list(query)),
+      fetchAllPages((query) => productsApi.list(query)),
     ])
     sales.value = saleRecords
     products.value = productRecords
     if (auth.currentUser?.role === 'OWNER') {
       try {
-        users.value = await usersApi.list()
+        users.value = await fetchAllPages((query) => usersApi.list(query))
       } catch (cause) {
         usersError.value = cause instanceof Error ? cause.message : t('Could not load cashier names.')
       }
@@ -176,6 +183,7 @@ function applyFilters() {
     paymentMethod: paymentMethodDraft.value,
     search: searchDraft.value.trim().toLocaleLowerCase(),
   }
+  page.value = 1
 }
 
 function clearFilters() {
@@ -184,6 +192,7 @@ function clearFilters() {
   paymentMethodDraft.value = ''
   searchDraft.value = ''
   applied.value = { from: '', to: '', paymentMethod: '', search: '' }
+  page.value = 1
 }
 
 function localDateInput(date: Date) {
@@ -461,7 +470,7 @@ onBeforeUnmount(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="openDetails(sale.id)">
+                <tr v-for="sale in visibleSales" :key="sale.id" role="button" @click="openDetails(sale.id)">
                   <td class="text-nowrap" style="font-size: 13px">{{ formatDate(sale.saleDate) }}</td>
                   <td style="font-size: 13px">{{ receipt(sale) }}</td>
                   <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 150px" :title="cashierName(sale)">
@@ -491,7 +500,7 @@ onBeforeUnmount(() => {
 
           <div ref="mobileSalesList" class="d-md-none d-flex flex-column gap-2">
             <article
-              v-for="sale in filteredSales"
+              v-for="sale in visibleSales"
               :key="sale.id"
               class="card border-0 shadow-sm p-3 mobile-sale-card"
               role="button"
@@ -527,6 +536,13 @@ onBeforeUnmount(() => {
             </article>
           </div>
         </template>
+        <div v-if="filteredSales.length > 0" class="d-flex justify-content-between align-items-center gap-2 p-3">
+          <span class="small text-muted">{{ t('Page') }} {{ page }} / {{ pageCount }} · {{ filteredSales.length }} {{ t('sales') }}</span>
+          <div class="btn-group btn-group-sm" role="group" :aria-label="t('Sales pages')">
+            <button class="btn btn-outline-secondary" type="button" :disabled="page <= 1" @click="page--">{{ t('Previous') }}</button>
+            <button class="btn btn-outline-secondary" type="button" :disabled="page >= pageCount" @click="page++">{{ t('Next') }}</button>
+          </div>
+        </div>
       </div>
     </template>
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { productsApi } from '@/api/products'
 import { stockMovementsApi } from '@/api/stockMovements'
+import { fetchAllPages } from '@/api/pagination'
 import type { Product, StockMovement } from '@/types'
 
 export type AdjustResult = { ok: true; warning?: string } | { ok: false; error: string }
@@ -23,8 +24,8 @@ export const useProductsStore = defineStore('products', () => {
     error.value = null
     try {
       const [productList, movementList] = await Promise.all([
-        productsApi.list(),
-        stockMovementsApi.list(),
+        fetchAllPages((query) => productsApi.list(query)),
+        fetchAllPages((query) => stockMovementsApi.list(query)),
       ])
       products.value = productList
       stockMovements.value = movementList
@@ -42,7 +43,7 @@ export const useProductsStore = defineStore('products', () => {
   }
 
   async function refreshMovements() {
-    stockMovements.value = await stockMovementsApi.list()
+    stockMovements.value = await fetchAllPages((query) => stockMovementsApi.list(query))
   }
 
   async function adjustStock(productId: string, change: number, reason: string): Promise<AdjustResult> {
@@ -65,7 +66,7 @@ export const useProductsStore = defineStore('products', () => {
     }
 
     try {
-      stockMovements.value = await stockMovementsApi.list()
+      stockMovements.value = await fetchAllPages((query) => stockMovementsApi.list(query))
       return { ok: true }
     } catch (e) {
       return {

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
+import { fetchAllPages } from '@/api/pagination'
 import type { Product, Sale } from '@/types'
 import { useI18n } from '@/i18n'
 
@@ -34,7 +35,10 @@ async function loadResults() {
   state.value = 'loading'
   error.value = null
   try {
-    const [productList, saleList] = await Promise.all([productsApi.list(), salesApi.list()])
+    const [productList, saleList] = await Promise.all([
+      fetchAllPages((pagination) => productsApi.list(pagination)),
+      fetchAllPages((pagination) => salesApi.list(pagination)),
+    ])
     products.value = productList
     sales.value = saleList
     loaded.value = true

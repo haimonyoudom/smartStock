@@ -4,7 +4,6 @@ import { storeToRefs } from 'pinia'
 import { useProductsStore } from '@/stores/products'
 import LowStockTable from '@/components/LowStockTable.vue'
 import StockAdjustModal from '@/components/StockAdjustModal.vue'
-import ErrorBanner from '@/components/ErrorBanner.vue'
 import type { Product } from '@/types'
 import { useI18n } from '@/i18n'
 
@@ -65,7 +64,10 @@ function onCancel() {
     </p>
 
     <div v-if="productsStatus === 'loading'" class="text-muted" role="status">{{ t('Loading alerts...') }}</div>
-    <ErrorBanner v-else-if="productsStatus === 'error'" :message="productsError" />
+    <div v-else-if="productsStatus === 'error'" class="alert alert-danger" role="alert">
+      <p class="mb-2">{{ productsError }}</p>
+      <button class="btn btn-sm btn-outline-danger" type="button" @click="productsStore.fetchAll()">{{ t('Try again') }}</button>
+    </div>
 
     <template v-else>
       <div class="row g-3 mb-3">
