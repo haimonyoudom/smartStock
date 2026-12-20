@@ -2,12 +2,32 @@ import { Injectable, NotFoundException, UnprocessableEntityException } from '@ne
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
 import { AdjustStockDto } from './dto/adjust-stock.dto.js';
+import { StockMovementQueryDto } from './dto/stock-movement-query.dto.js';
+import { paginated } from '../common/pagination.js';
 
 @Injectable()
 export class StockMovementsService {
   constructor(private readonly prisma: PrismaService) {}
-  findAll(businessId: string, productId?: string) {
-    return this.prisma.stockMovement.findMany({ where: { businessId, ...(productId ? { productId } : {}) }, orderBy: { createdAt: 'desc' } });
+  async findAll(businessId: string, productIdOrQuery?: string | StockMovementQueryDto) {
+    const query = typeof productIdOrQuery === 'string'
+      ? Object.assign(new StockMovementQueryDto(), { productId: productIdOrQuery })
+      : productIdOrQuery ?? new StockMovementQueryDto();
+    const where: Prisma.StockMovementWhereInput = {
+      businessId,
+      ...(query.productId ? { productId: query.productId } : {}),
+    };
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.stockMovement.findMany({
+        where,
+        orderBy: { createdAt: query.sortOrder },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.stockMovement.count({ where }),
+    ]);
+    return paginated(items, total, page, pageSize);
   }
   async adjust(productId: string, dto: AdjustStockDto, businessId: string, userId: string) {
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {

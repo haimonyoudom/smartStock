@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/auth.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -7,16 +7,20 @@ import { UserRole } from '@prisma/client';
 import { UsersService } from './users.service.js';
 import { CreateCashierDto } from './dto/create-cashier.dto.js';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
+import { UserQueryDto } from './dto/user-query.dto.js';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.OWNER)
+@ApiTags('Users')
+@ApiBearerAuth('bearer')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  findAll(@Req() req: Request & { user: { businessId: string } }) {
-    return this.usersService.findAll(req.user.businessId);
+  findAll(@Query() query: UserQueryDto, @Req() req: Request & { user: { businessId: string } }) {
+    return this.usersService.findAll(req.user.businessId, query);
   }
 
   @Get(':id')

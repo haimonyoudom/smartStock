@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { createPrismaMock } from '../testing/prisma-mock.js';
 import { aProduct } from '../testing/fixtures.js';
 import { ProductsService } from './products.service.js';
+import { ProductQueryDto } from './dto/product-query.dto.js';
 
 describe('ProductsService', () => {
   let service: ProductsService;
@@ -206,6 +207,38 @@ describe('ProductsService', () => {
     expect(prisma.stockMovement.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ quantityChange: 2, movementType: 'ADJUSTMENT' }),
     });
+  });
+
+  it('paginates tenant-scoped product search and applies search before counting', async () => {
+    prisma.product.findMany.mockResolvedValue([aProduct({ id: 'product-a', businessId: 'business-a' })]);
+    prisma.product.count.mockResolvedValue(1);
+    const query = Object.assign(new ProductQueryDto(), {
+      search: 'coffee',
+      active: true,
+      page: 2,
+      pageSize: 5,
+      sortBy: 'name',
+      sortOrder: 'asc',
+    });
+
+    await expect(service.findAll('business-a', query)).resolves.toEqual({
+      items: [expect.objectContaining({ id: 'product-a', businessId: 'business-a' })],
+      total: 1,
+      page: 2,
+      pageSize: 5,
+    });
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        businessId: 'business-a',
+        active: true,
+        OR: [
+          { name: { contains: 'coffee', mode: 'insensitive' } },
+          { sku: { contains: 'coffee', mode: 'insensitive' } },
+        ],
+      },
+      skip: 5,
+      take: 5,
+    }));
   });
 
   it('rejects a stock adjustment that would make quantity negative', async () => {

@@ -7,10 +7,12 @@ import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { AUTH_COOKIE_NAME, JWT_TTL_SECONDS } from './auth.constants.js';
 import type { AuthenticatedRequest } from './auth.types.js';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 const cookieOptions = () => ({ httpOnly: true, sameSite: 'lax' as const, secure: process.env.COOKIE_SECURE === 'true', maxAge: JWT_TTL_SECONDS * 1000, path: '/' });
 
 @Controller('auth')
+@ApiTags('Authentication')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -33,6 +35,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('bearer')
   me(@Req() request: AuthenticatedRequest) {
     return request.user;
   }

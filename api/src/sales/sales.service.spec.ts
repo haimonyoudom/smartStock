@@ -47,6 +47,8 @@ describe('SalesService', () => {
       where: { businessId: 'business-a', createdById: 'cashier-a' },
       include: { items: true },
       orderBy: { saleDate: 'desc' },
+      skip: 0,
+      take: 10,
     });
 
     prisma.sale.findFirst.mockResolvedValue(null);
@@ -64,6 +66,8 @@ describe('SalesService', () => {
       where: { businessId: 'business-a' },
       include: { items: true },
       orderBy: { saleDate: 'desc' },
+      skip: 0,
+      take: 10,
     });
   });
 

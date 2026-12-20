@@ -15,7 +15,11 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
-    const token = request.cookies?.[AUTH_COOKIE_NAME];
+    const authorization = request.headers?.authorization;
+    const bearerToken = typeof authorization === 'string' && /^Bearer\s+/i.test(authorization)
+      ? authorization.replace(/^Bearer\s+/i, '').trim()
+      : undefined;
+    const token = request.cookies?.[AUTH_COOKIE_NAME] ?? bearerToken;
     if (!token || typeof token !== 'string') {
       throw new UnauthorizedException('Authentication required');
     }

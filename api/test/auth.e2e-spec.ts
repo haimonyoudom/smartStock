@@ -258,7 +258,10 @@ describe('Vendra API E2E', () => {
         items: [{ productId: product.body.id, quantity: 2 }],
         paymentMethod: 'CASH',
       }).expect(409);
-      await agent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await agent.get('/sales').expect(200).expect(({ body }) => {
+        expect(body.items).toHaveLength(0);
+        expect(body).toMatchObject({ total: 0, page: 1, pageSize: 10 });
+      });
     });
 
     it('returns 404 for an inactive product', async () => {
@@ -313,9 +316,10 @@ describe('Vendra API E2E', () => {
       const { agent } = await registerOwner('Users List');
 
       await agent.get('/users').expect(200).expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0].role).toBe('OWNER');
-        expect(body[0]).not.toHaveProperty('passwordHash');
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0].role).toBe('OWNER');
+        expect(body.items[0]).not.toHaveProperty('passwordHash');
+        expect(body).toMatchObject({ total: 1, page: 1, pageSize: 10 });
       });
     });
 
@@ -368,7 +372,7 @@ describe('Vendra API E2E', () => {
       const cashier = await createCashier(agent);
 
       await agent.get('/products/low-stock').expect(200)
-        .expect(({ body }) => expect(body.some((item: { id: string }) => item.id === product.body.id)).toBe(true));
+        .expect(({ body }) => expect(body.items.some((item: { id: string }) => item.id === product.body.id)).toBe(true));
       await cashier.agent.patch(`/products/${product.body.id}`).send({ name: 'Forbidden Update' }).expect(403);
       await cashier.agent.delete(`/products/${product.body.id}`).expect(403);
       await agent.patch(`/products/${product.body.id}`).send({ name: 'Updated Product' }).expect(200)
@@ -395,8 +399,9 @@ describe('Vendra API E2E', () => {
         reason: 'Restock items',
       }).expect(201).expect(({ body }) => expect(body.stockQuantity).toBe(3));
       await agent.get('/stockMovements').expect(200).expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0]).toMatchObject({ movementType: 'ADJUSTMENT', quantityChange: 1 });
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]).toMatchObject({ movementType: 'ADJUSTMENT', quantityChange: 1 });
+        expect(body.total).toBe(1);
       });
     });
 
@@ -416,8 +421,8 @@ describe('Vendra API E2E', () => {
       }).expect(200).expect(({ body }) => expect(body.stockQuantity).toBe(7));
 
       await agent.get(`/stockMovements?productId=${product.body.id}`).expect(200).expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0]).toMatchObject({
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]).toMatchObject({
           productId: product.body.id,
           userId: user.id,
           movementType: 'ADJUSTMENT',
@@ -445,8 +450,8 @@ describe('Vendra API E2E', () => {
         .expect(({ body }) => expect(body.createdById).toBe(cashier.user.id));
       await agent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
         .expect(({ body }) => {
-          expect(body).toHaveLength(2);
-          expect(body.map((movement: { movementType: string; quantityChange: number }) =>
+          expect(body.items).toHaveLength(2);
+          expect(body.items.map((movement: { movementType: string; quantityChange: number }) =>
             `${movement.movementType}:${movement.quantityChange}`).sort())
             .toEqual(['ADJUSTMENT:2', 'SALE:-1']);
         });
@@ -466,8 +471,9 @@ describe('Vendra API E2E', () => {
 
       await request(app.getHttpServer()).get('/sales').expect(401);
       await cashierA.agent.get('/sales').expect(200).expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0].id).toBe(cashierASale.body.id);
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0].id).toBe(cashierASale.body.id);
+        expect(body.total).toBe(1);
       });
       await cashierA.agent.get(`/sales/${cashierASale.body.id}`).expect(200);
       await cashierA.agent.get(`/sales/${ownerSale.body.id}`).expect(404);
@@ -506,9 +512,9 @@ describe('Vendra API E2E', () => {
       await firstOwner.agent.get(`/products/${product.body.id}`).expect(200)
         .expect(({ body }) => expect(body.stockQuantity).toBe(0));
       await firstOwner.agent.get('/sales').expect(200)
-        .expect(({ body }) => expect(body).toHaveLength(1));
+        .expect(({ body }) => expect(body.items).toHaveLength(1));
       await firstOwner.agent.get(`/stockMovements?productId=${product.body.id}`).expect(200)
-        .expect(({ body }) => expect(body).toHaveLength(1));
+        .expect(({ body }) => expect(body.items).toHaveLength(1));
     });
   });
 
@@ -520,7 +526,7 @@ describe('Vendra API E2E', () => {
       const cashier = await createCashier(tenantA.agent);
       const sale = await createSale(tenantA.agent, product.body.id);
 
-      await tenantB.agent.get('/products').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get('/products').expect(200).expect(({ body }) => expect(body.items).toHaveLength(0));
       await tenantB.agent.get(`/products/${product.body.id}`).expect(404);
       await tenantB.agent.patch(`/products/${product.body.id}`).send({ name: 'Cross-tenant update' }).expect(404);
       await tenantB.agent.delete(`/products/${product.body.id}`).expect(404);
@@ -532,13 +538,13 @@ describe('Vendra API E2E', () => {
         items: [{ productId: product.body.id, quantity: 1 }],
         paymentMethod: 'CASH',
       }).expect(404);
-      await tenantB.agent.get('/sales').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get('/sales').expect(200).expect(({ body }) => expect(body.items).toHaveLength(0));
       await tenantB.agent.get(`/sales/${sale.body.id}`).expect(404);
       await tenantB.agent.patch(`/sales/${sale.body.id}/void`).expect(404);
       await tenantB.agent.get(`/saleItems?saleId=${sale.body.id}`).expect(404);
-      await tenantB.agent.get('/users').expect(200).expect(({ body }) => expect(body).toHaveLength(1));
+      await tenantB.agent.get('/users').expect(200).expect(({ body }) => expect(body.items).toHaveLength(1));
       await tenantB.agent.get(`/users/${cashier.user.id}`).expect(404);
-      await tenantB.agent.get('/stockMovements').expect(200).expect(({ body }) => expect(body).toHaveLength(0));
+      await tenantB.agent.get('/stockMovements').expect(200).expect(({ body }) => expect(body.items).toHaveLength(0));
       await tenantB.agent.get(`/stockMovements?productId=${product.body.id}`).expect(404);
     });
 

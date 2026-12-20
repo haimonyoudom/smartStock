@@ -100,6 +100,9 @@ describe('UsersService', () => {
     expect(prisma.user.findMany).toHaveBeenCalledWith({
       where: { businessId: 'business-a' },
       select: { id: true, name: true, email: true, role: true, active: true },
+      orderBy: { name: 'asc' },
+      skip: 0,
+      take: 10,
     });
     expect(prisma.user.findMany.mock.calls[0][0].select).not.toHaveProperty('passwordHash');
   });

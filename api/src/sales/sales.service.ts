@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
+import { SaleQueryDto } from './dto/sale-query.dto.js';
+import { paginated } from '../common/pagination.js';
 
 type SalesAccess = Pick<AuthenticatedUser, 'id' | 'businessId' | 'role'>;
 
@@ -11,12 +13,33 @@ type SalesAccess = Pick<AuthenticatedUser, 'id' | 'businessId' | 'role'>;
 export class SalesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(user: SalesAccess) {
-    return this.prisma.sale.findMany({
-      where: this.saleScope(user),
-      include: { items: true },
-      orderBy: { saleDate: 'desc' },
-    });
+  async findAll(user: SalesAccess, query: SaleQueryDto = new SaleQueryDto()) {
+    const scope = this.saleScope(user);
+    const where: Prisma.SaleWhereInput = {
+      ...scope,
+      ...(query.status ? { status: query.status } : {}),
+      ...((query.from || query.to)
+        ? {
+            saleDate: {
+              ...(query.from ? { gte: new Date(query.from) } : {}),
+              ...(query.to ? { lte: new Date(query.to) } : {}),
+            },
+          }
+        : {}),
+    };
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.sale.findMany({
+        where,
+        include: { items: true },
+        orderBy: { saleDate: query.sortOrder },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.sale.count({ where }),
+    ]);
+    return paginated(items, total, page, pageSize);
   }
 
   async findOne(id: string, user: SalesAccess) {

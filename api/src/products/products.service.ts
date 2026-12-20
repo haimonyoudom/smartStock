@@ -4,14 +4,51 @@ import { PrismaService } from '../database/prisma.service.js';
 import { AdjustStockDto } from '../stock-movements/dto/adjust-stock.dto.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
+import { ProductQueryDto } from './dto/product-query.dto.js';
+import { paginated, PaginatedResult } from '../common/pagination.js';
 
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
-  async findAll(businessId: string) { return this.prisma.product.findMany({ where: { businessId }, orderBy: { name: 'asc' } }); }
-  async findLowStock(businessId: string) {
-    const items = await this.prisma.product.findMany({ where: { businessId, active: true }, orderBy: { stockQuantity: 'asc' } });
-    return items.filter((product) => product.stockQuantity <= product.lowStockThreshold);
+  async findAll(businessId: string, query: ProductQueryDto = new ProductQueryDto()) {
+    const where: Prisma.ProductWhereInput = {
+      businessId,
+      ...(query.active !== undefined ? { active: query.active } : {}),
+      ...(query.search
+        ? { OR: [{ name: { contains: query.search, mode: 'insensitive' } }, { sku: { contains: query.search, mode: 'insensitive' } }] }
+        : {}),
+    };
+
+    if (query.lowStock) {
+      const items = await this.prisma.product.findMany({
+        where,
+        orderBy: { [query.sortBy]: query.sortOrder },
+      });
+      const matching = items.filter((product) => product.stockQuantity <= product.lowStockThreshold);
+      const page = query.page ?? 1;
+      const pageSize = query.pageSize ?? 10;
+      return paginated(matching.slice((page - 1) * pageSize, page * pageSize), matching.length, page, pageSize);
+    }
+
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        orderBy: { [query.sortBy]: query.sortOrder },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return paginated(items, total, page, pageSize);
+  }
+  async findLowStock(businessId: string, query?: ProductQueryDto): Promise<PaginatedResult<any> | any[]> {
+    if (!query) {
+      const items = await this.prisma.product.findMany({ where: { businessId, active: true }, orderBy: { stockQuantity: 'asc' } });
+      return items.filter((product) => product.stockQuantity <= product.lowStockThreshold);
+    }
+    return this.findAll(businessId, { ...query, lowStock: true });
   }
   async findOne(id: string, businessId: string) {
     const product = await this.prisma.product.findFirst({ where: { id, businessId } });

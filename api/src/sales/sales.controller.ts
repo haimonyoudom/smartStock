@@ -3,15 +3,19 @@ import { JwtAuthGuard } from '../auth/auth.guard.js';
 import type { AuthenticatedRequest } from '../auth/auth.types.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { SalesService } from './sales.service.js';
+import { SaleQueryDto } from './dto/sale-query.dto.js';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller()
 @UseGuards(JwtAuthGuard)
+@ApiTags('Sales')
+@ApiBearerAuth('bearer')
 export class SalesController {
   constructor(private readonly salesService: SalesService) {}
 
   @Get('sales')
-  findAll(@Req() req: AuthenticatedRequest) {
-    return this.salesService.findAll(req.user);
+  findAll(@Query() query: SaleQueryDto, @Req() req: AuthenticatedRequest) {
+    return this.salesService.findAll(req.user, query);
   }
 
   @Get('sales/:id')

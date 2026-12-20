@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -19,20 +20,24 @@ import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { AdjustStockDto } from '../stock-movements/dto/adjust-stock.dto.js';
 import { ProductsService } from './products.service.js';
+import { ProductQueryDto } from './dto/product-query.dto.js';
+import { ApiBearerAuth, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 @Controller('products')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@ApiTags('Products')
+@ApiBearerAuth('bearer')
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
   @Get()
-  findAll(@Req() req: Request & { user: { businessId: string } }) {
-    return this.productsService.findAll(req.user.businessId);
+  findAll(@Query() query: ProductQueryDto, @Req() req: Request & { user: { businessId: string } }) {
+    return this.productsService.findAll(req.user.businessId, query);
   }
 
   @Get('low-stock')
-  findLowStock(@Req() req: Request & { user: { businessId: string } }) {
-    return this.productsService.findLowStock(req.user.businessId);
+  findLowStock(@Query() query: ProductQueryDto, @Req() req: Request & { user: { businessId: string } }) {
+    return this.productsService.findLowStock(req.user.businessId, query);
   }
 
   @Get(':id')

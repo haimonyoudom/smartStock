@@ -3,12 +3,35 @@ import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../database/prisma.service.js';
 import { CreateCashierDto } from './dto/create-cashier.dto.js';
+import { UserQueryDto } from './dto/user-query.dto.js';
+import { paginated } from '../common/pagination.js';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
-  async findAll(businessId: string) {
-    return this.prisma.user.findMany({ where: { businessId }, select: { id: true, name: true, email: true, role: true, active: true } });
+  async findAll(businessId: string, query: UserQueryDto = new UserQueryDto()) {
+    const where: Prisma.UserWhereInput = {
+      businessId,
+      ...(query.role ? { role: query.role } : {}),
+      ...(query.active !== undefined ? { active: query.active } : {}),
+      ...(query.search
+        ? { OR: [{ name: { contains: query.search, mode: 'insensitive' } }, { email: { contains: query.search, mode: 'insensitive' } }] }
+        : {}),
+    };
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const select = { id: true, name: true, email: true, role: true, active: true };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select,
+        orderBy: { [query.sortBy]: query.sortOrder },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return paginated(items, total, page, pageSize);
   }
   async findOne(id: string, businessId: string) {
     const user = await this.prisma.user.findFirst({ where: { id, businessId }, select: { id: true, name: true, email: true, role: true, active: true } });
