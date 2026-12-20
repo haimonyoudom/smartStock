@@ -4,10 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
 import { usersApi, type UserSummary } from '@/api/users'
-import { fetchAllPages } from '@/api/pagination'
+import { normalizePaginatedResponse } from '@/api/pagination'
+import PaginationControls from '@/components/PaginationControls.vue'
 import RevenueTrendChart from '@/components/RevenueTrendChart.vue'
 import { useAuthStore } from '@/stores/auth'
-import type { PaymentMethod, Product, Sale } from '@/types'
+import type { PaymentMethod, Sale } from '@/types'
 import { locale, useI18n } from '@/i18n'
 
 type TrendPeriod = 'daily' | 'weekly' | 'monthly'
@@ -17,11 +18,14 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const sales = ref<Sale[]>([])
-const products = ref<Product[]>([])
+const total = ref(0)
+const productNames = ref<Record<string, string>>({})
 const users = ref<UserSummary[]>([])
+const usersLoaded = ref(false)
 const status = ref<'loading' | 'success' | 'error'>('loading')
 const error = ref<string | null>(null)
 const usersError = ref<string | null>(null)
+let activeSalesRequest = 0
 
 // Draft inputs vs. the filter that is actually applied (Apply button)
 const fromDraft = ref('')
@@ -52,22 +56,15 @@ function dayKey(iso: string) {
 const filteredSales = computed(() =>
   sales.value
     .filter((sale) => {
-      const day = dayKey(sale.saleDate)
-      return (!applied.value.from || day >= applied.value.from)
-        && (!applied.value.to || day <= applied.value.to)
-        && (!applied.value.paymentMethod
-          || (applied.value.paymentMethod === '__not_recorded__'
-            ? !sale.paymentMethod
-            : sale.paymentMethod === applied.value.paymentMethod))
+      return (!applied.value.paymentMethod
+        || (applied.value.paymentMethod === '__not_recorded__'
+          ? !sale.paymentMethod
+          : sale.paymentMethod === applied.value.paymentMethod))
         && (!applied.value.search
           || `${sale.saleNumber} ${sale.id} ${cashierName(sale)}`.toLocaleLowerCase().includes(applied.value.search))
-    })
-    .sort((a, b) => b.saleDate.localeCompare(a.saleDate)),
+    }),
 )
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredSales.value.length / pageSize)))
-const visibleSales = computed(() =>
-  filteredSales.value.slice((page.value - 1) * pageSize, page.value * pageSize),
-)
+const visibleSales = computed(() => filteredSales.value)
 
 const completedSales = computed(() => filteredSales.value.filter((sale) => sale.status === 'COMPLETED'))
 
@@ -148,31 +145,74 @@ const paymentBreakdown = computed(() => paymentMethods.map((method) => {
 
 const selectedSale = computed(() => sales.value.find((s) => s.id === selectedId.value) ?? null)
 
+async function loadSaleProductNames(sale: Sale | null) {
+  if (!sale || typeof productsApi.get !== 'function') return
+  const missingIds = [...new Set(sale.items.map((item) => item.productId))]
+    .filter((id) => !(id in productNames.value))
+  if (missingIds.length === 0) return
+
+  const loaded = await Promise.allSettled(missingIds.map((id) => productsApi.get(id)))
+  const nextNames = { ...productNames.value }
+  for (const result of loaded) {
+    if (result.status === 'fulfilled') {
+      nextNames[result.value.id] = result.value.name
+    }
+  }
+  productNames.value = nextNames
+}
+
 async function loadSales() {
+  const requestId = ++activeSalesRequest
   status.value = 'loading'
   error.value = null
   usersError.value = null
   try {
-    const [saleRecords, productRecords] = await Promise.all([
-      fetchAllPages((query) => salesApi.list(query)),
-      fetchAllPages((query) => productsApi.list(query)),
-    ])
-    sales.value = saleRecords
-    products.value = productRecords
-    if (auth.currentUser?.role === 'OWNER') {
+    const response = normalizePaginatedResponse(
+      await salesApi.list({
+        page: page.value,
+        pageSize,
+        sortOrder: 'desc',
+        from: applied.value.from ? new Date(`${applied.value.from}T00:00:00`).toISOString() : undefined,
+        to: applied.value.to ? new Date(`${applied.value.to}T23:59:59.999`).toISOString() : undefined,
+      }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeSalesRequest) return
+    sales.value = response.items
+    total.value = response.total
+    page.value = response.page
+
+    if (auth.currentUser?.role === 'OWNER' && !usersLoaded.value) {
       try {
-        users.value = await fetchAllPages((query) => usersApi.list(query))
+        const usersResponse = normalizePaginatedResponse(
+          await usersApi.list({ page: 1, pageSize: 100 }),
+          1,
+          100,
+        )
+        if (requestId !== activeSalesRequest) return
+        users.value = usersResponse.items
+        usersLoaded.value = true
       } catch (cause) {
+        if (requestId !== activeSalesRequest) return
         usersError.value = cause instanceof Error ? cause.message : t('Could not load cashier names.')
       }
-    } else {
+    } else if (auth.currentUser?.role !== 'OWNER') {
       users.value = []
+      usersLoaded.value = false
     }
     status.value = 'success'
+    void loadSaleProductNames(selectedSale.value)
   } catch (e) {
+    if (requestId !== activeSalesRequest) return
     error.value = e instanceof Error ? e.message : t('Could not load sales.')
     status.value = 'error'
   }
+}
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadSales()
 }
 
 function applyFilters() {
@@ -184,6 +224,7 @@ function applyFilters() {
     search: searchDraft.value.trim().toLocaleLowerCase(),
   }
   page.value = 1
+  void loadSales()
 }
 
 function clearFilters() {
@@ -193,6 +234,7 @@ function clearFilters() {
   searchDraft.value = ''
   applied.value = { from: '', to: '', paymentMethod: '', search: '' }
   page.value = 1
+  void loadSales()
 }
 
 function localDateInput(date: Date) {
@@ -235,7 +277,7 @@ function shortReceipt(sale: Sale) {
 }
 
 function productName(productId: string) {
-  return products.value.find((product) => product.id === productId)?.name ?? t('Unknown product')
+  return productNames.value[productId] ?? t('Unknown product')
 }
 
 function cashierName(sale: Sale) {
@@ -261,6 +303,7 @@ function updateMobileCashierNames() {
 function openDetails(saleId: string) {
   showAllReceiptItems.value = false
   selectedId.value = saleId
+  void loadSaleProductNames(sales.value.find((s) => s.id === saleId) ?? null)
   void router.replace({ query: { ...route.query, saleId } })
 }
 
@@ -536,13 +579,16 @@ onBeforeUnmount(() => {
             </article>
           </div>
         </template>
-        <div v-if="filteredSales.length > 0" class="d-flex justify-content-between align-items-center gap-2 p-3">
-          <span class="small text-muted">{{ t('Page') }} {{ page }} / {{ pageCount }} · {{ filteredSales.length }} {{ t('sales') }}</span>
-          <div class="btn-group btn-group-sm" role="group" :aria-label="t('Sales pages')">
-            <button class="btn btn-outline-secondary" type="button" :disabled="page <= 1" @click="page--">{{ t('Previous') }}</button>
-            <button class="btn btn-outline-secondary" type="button" :disabled="page >= pageCount" @click="page++">{{ t('Next') }}</button>
-          </div>
-        </div>
+        <PaginationControls
+          v-if="total > 0"
+          class="p-3"
+          :page="page"
+          :page-size="pageSize"
+          :total="total"
+          item-label="sales"
+          aria-label="Sales pages"
+          @update:page="onPageChange"
+        />
       </div>
     </template>
 

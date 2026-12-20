@@ -194,4 +194,107 @@ describe('NewSalePage', () => {
     expect(wrapper.text()).toContain('Not enough stock: Coffee (1 left)')
     expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
   })
+
+  it('searches, paginates products, preserves cart across pages, and submits combined sale', async () => {
+    const catalog = Array.from({ length: 12 }, (_, index) => ({
+      id: `product-${index + 1}`,
+      name: index === 0 ? 'Coffee' : index === 11 ? 'Matcha Latte' : `Item ${index + 1}`,
+      sku: `SKU-${index + 1}`,
+      sellingPrice: index === 0 ? 3.25 : 4.5,
+      stockQuantity: 10,
+      lowStockThreshold: 2,
+      active: true,
+    }))
+
+    productsApi.list.mockImplementation((query: { page?: number; pageSize?: number; search?: string } = {}) => {
+      const page = query.page ?? 1
+      const pageSize = query.pageSize ?? 10
+      const search = query.search?.trim().toLowerCase()
+      const filtered = search
+        ? catalog.filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(search))
+        : catalog
+      return Promise.resolve({
+        items: filtered.slice((page - 1) * pageSize, page * pageSize),
+        total: filtered.length,
+        page,
+        pageSize,
+      })
+    })
+
+    salesApi.create.mockResolvedValue({
+      id: 'sale-multi',
+      saleNumber: 'SALE-002',
+      businessId: 'business-a',
+      saleDate: '2026-12-13T00:00:00.000Z',
+      totalAmount: 7.75,
+      paymentMethod: 'CASH',
+      createdById: 'owner-a',
+      status: 'COMPLETED',
+      items: [
+        { id: 'i1', saleId: 'sale-multi', productId: 'product-1', quantity: 1, unitPrice: 3.25, subtotal: 3.25 },
+        { id: 'i2', saleId: 'sale-multi', productId: 'product-12', quantity: 1, unitPrice: 4.5, subtotal: 4.5 },
+      ],
+    })
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Showing 1–10 of 12 products')
+    expect(wrapper.text()).toContain('Page 1 / 2')
+    await wrapper.find('[data-testid="product-select-item"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Next')?.trigger('click')
+    await flushPromises()
+
+    expect(productsApi.list).toHaveBeenLastCalledWith({
+      page: 2,
+      pageSize: 10,
+      active: true,
+      search: undefined,
+    })
+    expect(wrapper.text()).toContain('Showing 11–12 of 12 products')
+    expect(wrapper.text()).toContain('Page 2 / 2')
+    expect(wrapper.text()).toContain('Matcha Latte')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$3.25')
+
+    const matchaAddBtn = wrapper
+      .findAll('[data-testid="product-select-item"]')
+      .find((el) => el.text().includes('Matcha Latte'))
+      ?.find('button')
+    await matchaAddBtn?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Matcha Latte')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$7.75')
+
+    await wrapper.get('#new-sale-product-search').setValue('Matcha')
+    await flushPromises()
+    expect(productsApi.list).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 10,
+      active: true,
+      search: 'Matcha',
+    })
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Coffee')
+    expect(wrapper.find('.cart-table tbody').text()).toContain('Matcha Latte')
+
+    await wrapper.find('#payment-method').setValue('CASH')
+    await wrapper.findAll('button').find((b) => b.text().includes('Complete sale'))?.trigger('click')
+    await flushPromises()
+
+    expect(salesApi.create).toHaveBeenCalledWith({
+      items: [
+        { productId: 'product-1', quantity: 1 },
+        { productId: 'product-12', quantity: 1 },
+      ],
+      paymentMethod: 'CASH',
+    })
+    expect(wrapper.text()).toContain('Sale recorded')
+    expect(wrapper.find('strong.fs-3').text()).toBe('$0.00')
+  })
 })

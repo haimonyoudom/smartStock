@@ -9,11 +9,9 @@ const productsApi = vi.hoisted(() => ({
   update: vi.fn(),
   adjustStock: vi.fn(),
 }))
-const stockMovementsApi = vi.hoisted(() => ({ list: vi.fn() }))
 const routerPush = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/products', () => ({ productsApi }))
-vi.mock('@/api/stockMovements', () => ({ stockMovementsApi }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
   useRouter: () => ({ push: routerPush }),
@@ -35,30 +33,78 @@ const products = Array.from({ length: 12 }, (_, index) => ({
   active: true,
 }))
 
-describe('ProductsPage paginated data', () => {
+function mockServerPagination(query: { page?: number; pageSize?: number; search?: string } = {}) {
+  const page = query.page ?? 1
+  const pageSize = query.pageSize ?? 10
+  const search = query.search?.trim().toLowerCase()
+  const filtered = search
+    ? products.filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(search))
+    : products
+  return Promise.resolve({
+    items: filtered.slice((page - 1) * pageSize, page * pageSize),
+    total: filtered.length,
+    page,
+    pageSize,
+  })
+}
+
+describe('ProductsPage server-side pagination', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    productsApi.list.mockResolvedValue({ items: products, total: 12, page: 1, pageSize: 100 })
-    stockMovementsApi.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 })
+    productsApi.list.mockImplementation(mockServerPagination)
   })
 
-  it('searches and paginates the complete collection from a paginated API response', async () => {
+  it('paginates via backend, disables boundary buttons, and resets to page 1 on search', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const wrapper = mount(ProductsPage, { global: { plugins: [pinia] } })
     await flushPromises()
 
+    expect(productsApi.list).toHaveBeenCalledWith({ page: 1, pageSize: 10, search: undefined })
     expect(wrapper.findAll('.test-product-table span')).toHaveLength(10)
+    expect(wrapper.text()).toContain('Showing 1–10 of 12 products')
     expect(wrapper.text()).toContain('Page 1 / 2')
-    await wrapper.findAll('button').find((button) => button.text() === 'Next')?.trigger('click')
+
+    const prevButton = () => wrapper.findAll('button').find((b) => b.text() === 'Previous')
+    const nextButton = () => wrapper.findAll('button').find((b) => b.text() === 'Next')
+    expect(prevButton()?.attributes('disabled')).toBeDefined()
+    expect(nextButton()?.attributes('disabled')).toBeUndefined()
+
+    await nextButton()?.trigger('click')
+    await flushPromises()
+
+    expect(productsApi.list).toHaveBeenLastCalledWith({ page: 2, pageSize: 10, search: undefined })
     expect(wrapper.findAll('.test-product-table span')).toHaveLength(2)
     expect(wrapper.text()).toContain('Special Coffee')
+    expect(wrapper.text()).toContain('Showing 11–12 of 12 products')
+    expect(wrapper.text()).toContain('Page 2 / 2')
+    expect(prevButton()?.attributes('disabled')).toBeUndefined()
+    expect(nextButton()?.attributes('disabled')).toBeDefined()
 
     await wrapper.get('#products-search').setValue('coffee')
+    await flushPromises()
+
+    expect(productsApi.list).toHaveBeenLastCalledWith({ page: 1, pageSize: 10, search: 'coffee' })
     expect(wrapper.findAll('.test-product-table span')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Showing 1–1 of 1 products')
     expect(wrapper.text()).toContain('Page 1 / 1')
     expect(wrapper.text()).toContain('Special Coffee')
+    wrapper.unmount()
+  })
+
+  it('displays error state and retries loading', async () => {
+    productsApi.list.mockRejectedValueOnce(new Error('Network error'))
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(ProductsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Network error')
+    await wrapper.findAll('button').find((b) => b.text() === 'Try again')?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('.test-product-table span')).toHaveLength(10)
     wrapper.unmount()
   })
 })

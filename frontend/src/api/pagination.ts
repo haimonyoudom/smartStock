@@ -22,6 +22,25 @@ function isPaginatedResponse<T>(value: unknown): value is PaginatedResponse<T> {
     && (response.pageSize ?? 0) >= 1
 }
 
+export function normalizePaginatedResponse<T>(
+  value: PaginatedResponse<T> | T[],
+  fallbackPage = 1,
+  fallbackPageSize = 10,
+): PaginatedResponse<T> {
+  if (Array.isArray(value)) {
+    return {
+      items: value,
+      total: value.length,
+      page: fallbackPage,
+      pageSize: fallbackPageSize,
+    }
+  }
+  if (!isPaginatedResponse<T>(value)) {
+    throw new Error('The server returned an invalid paginated response.')
+  }
+  return value
+}
+
 export async function fetchAllPages<T>(
   loadPage: (query: Required<PaginationQuery>) => Promise<PaginatedResponse<T> | T[]>,
   pageSize = 100,

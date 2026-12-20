@@ -1,26 +1,92 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { storeToRefs } from 'pinia'
-import { useProductsStore } from '@/stores/products'
+import { computed, ref, watch } from 'vue'
+import { productsApi } from '@/api/products'
+import { stockMovementsApi } from '@/api/stockMovements'
+import { normalizePaginatedResponse } from '@/api/pagination'
+import PaginationControls from '@/components/PaginationControls.vue'
+import type { Product, StockMovement } from '@/types'
 import { locale, useI18n } from '@/i18n'
 
 const props = defineProps<{ id: string }>()
-const store = useProductsStore()
 const { t } = useI18n()
-const { status, stockMovements } = storeToRefs(store)
 
-watch(() => props.id, () => store.load(), { immediate: true })
+const product = ref<Product | null>(null)
+const productStatus = ref<'loading' | 'success' | 'error'>('loading')
+const productError = ref<string | null>(null)
 
-const product = computed(() => store.byId(props.id))
+const movements = ref<StockMovement[]>([])
+const movementsTotal = ref(0)
+const movementsStatus = ref<'loading' | 'success' | 'error'>('loading')
+const movementsError = ref<string | null>(null)
+const page = ref(1)
+const pageSize = 10
+let activeProductRequest = 0
+let activeMovementsRequest = 0
+
+async function loadProduct() {
+  const requestId = ++activeProductRequest
+  productStatus.value = 'loading'
+  productError.value = null
+  try {
+    const loaded = await productsApi.get(props.id)
+    if (requestId !== activeProductRequest) return
+    product.value = loaded
+    productStatus.value = 'success'
+  } catch (e) {
+    if (requestId !== activeProductRequest) return
+    product.value = null
+    productError.value = e instanceof Error ? e.message : t('Could not load the product.')
+    productStatus.value = 'error'
+  }
+}
+
+async function loadMovements() {
+  const requestId = ++activeMovementsRequest
+  movementsStatus.value = 'loading'
+  movementsError.value = null
+  try {
+    const response = normalizePaginatedResponse(
+      await stockMovementsApi.listByProduct(props.id, {
+        page: page.value,
+        pageSize,
+        sortOrder: 'desc',
+      }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeMovementsRequest) return
+    movements.value = response.items
+    movementsTotal.value = response.total
+    page.value = response.page
+    movementsStatus.value = 'success'
+  } catch (e) {
+    if (requestId !== activeMovementsRequest) return
+    movementsError.value = e instanceof Error ? e.message : t('Could not load stock movements.')
+    movementsStatus.value = 'error'
+  }
+}
+
+function reloadAll() {
+  void loadProduct()
+  void loadMovements()
+}
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadMovements()
+}
+
+watch(
+  () => props.id,
+  () => {
+    page.value = 1
+    reloadAll()
+  },
+  { immediate: true },
+)
 
 const isLow = computed(() =>
   !!product.value && product.value.stockQuantity <= product.value.lowStockThreshold,
-)
-
-const movements = computed(() =>
-  stockMovements.value
-    .filter((m) => m.productId === props.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
 )
 
 function formatDate(iso: string) {
@@ -40,10 +106,10 @@ function formatType(type: string) {
       ← {{ t('Back to products') }}
     </RouterLink>
 
-    <p v-if="status === 'loading' || status === 'idle'" class="text-muted py-3">{{ t('Loading...') }}</p>
-    <div v-else-if="status === 'error'" class="alert alert-danger" role="alert">
-      <p class="mb-2">{{ store.error ?? t('Could not load the product.') }}</p>
-      <button class="btn btn-sm btn-outline-danger" type="button" @click="store.fetchAll()">{{ t('Try again') }}</button>
+    <p v-if="productStatus === 'loading'" class="text-muted py-3" role="status">{{ t('Loading...') }}</p>
+    <div v-else-if="productStatus === 'error'" class="alert alert-danger" role="alert">
+      <p class="mb-2">{{ productError ?? t('Could not load the product.') }}</p>
+      <button class="btn btn-sm btn-outline-danger" type="button" @click="reloadAll">{{ t('Try again') }}</button>
     </div>
 
     <div v-else-if="!product" class="card border-0 shadow-sm p-4">
@@ -98,7 +164,7 @@ function formatType(type: string) {
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body p-3">
               <div class="text-muted mb-1" style="font-size: 11px">{{ t('Movements') }}</div>
-              <strong class="text-dark stat-number">{{ movements.length }}</strong>
+              <strong class="text-dark stat-number">{{ movementsTotal }}</strong>
             </div>
           </div>
         </div>
@@ -109,11 +175,16 @@ function formatType(type: string) {
         <div class="card-body pb-0">
           <div class="d-flex justify-content-between align-items-center mb-3 px-1">
             <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Stock history') }}</h2>
-            <span class="text-muted" style="font-size: 12px">{{ movements.length }} {{ t('records') }}</span>
+            <span class="text-muted" style="font-size: 12px">{{ movementsTotal }} {{ t('records') }}</span>
           </div>
         </div>
 
-        <p v-if="movements.length === 0" class="text-muted px-4 pb-4">{{ t('No stock movements yet.') }}</p>
+        <p v-if="movementsStatus === 'loading'" class="text-muted px-4 pb-4" role="status">{{ t('Loading...') }}</p>
+        <div v-else-if="movementsStatus === 'error'" class="px-4 pb-4" role="alert">
+          <p class="text-danger mb-2">{{ movementsError }}</p>
+          <button class="btn btn-sm btn-outline-secondary" type="button" @click="loadMovements">{{ t('Try again') }}</button>
+        </div>
+        <p v-else-if="movements.length === 0" class="text-muted px-4 pb-4">{{ t('No stock movements yet.') }}</p>
 
         <template v-else>
           <div class="table-responsive d-none d-md-block">
@@ -171,6 +242,16 @@ function formatType(type: string) {
               <div class="small text-muted text-truncate">{{ t('By') }}: {{ m.userId }}</div>
             </article>
           </div>
+          <PaginationControls
+            v-if="movementsTotal > 0"
+            class="p-3"
+            :page="page"
+            :page-size="pageSize"
+            :total="movementsTotal"
+            item-label="records"
+            aria-label="Stock movement pages"
+            @update:page="onPageChange"
+          />
         </template>
       </div>
     </template>

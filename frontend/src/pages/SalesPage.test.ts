@@ -149,4 +149,70 @@ describe('SalesPage receipt details', () => {
       wrapper.unmount()
     }
   })
+
+  it('paginates sales history via backend and resets to page 1 when filters change', async () => {
+    const allSales = Array.from({ length: 12 }, (_, index) => ({
+      ...sale,
+      id: `sale-${index + 1}`,
+      saleNumber: `SALE-${String(index + 1).padStart(3, '0')}`,
+      items: [],
+    }))
+    salesApi.list.mockImplementation((query: { page?: number; pageSize?: number } = {}) => {
+      const page = query.page ?? 1
+      const pageSize = query.pageSize ?? 10
+      return Promise.resolve({
+        items: allSales.slice((page - 1) * pageSize, page * pageSize),
+        total: allSales.length,
+        page,
+        pageSize,
+      })
+    })
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.currentUser = {
+      id: 'owner-a',
+      businessId: 'business-a',
+      name: 'Owner',
+      email: 'owner@test.local',
+      role: 'OWNER',
+      active: true,
+      business: { id: 'business-a', name: 'Test Shop', businessType: 'Retail' },
+    }
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/sales', component: SalesPage }],
+    })
+    await router.push('/sales')
+    await router.isReady()
+    const wrapper = mount(SalesPage, { global: { plugins: [pinia, router] } })
+
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('Showing 1–10 of 12 sales')
+      expect(wrapper.text()).toContain('Page 1 / 2')
+      expect(wrapper.findAll('tbody tr')).toHaveLength(10)
+
+      await wrapper.findAll('button').find((b) => b.text() === 'Next')?.trigger('click')
+      await flushPromises()
+
+      expect(salesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 10 }))
+      expect(wrapper.text()).toContain('Showing 11–12 of 12 sales')
+      expect(wrapper.text()).toContain('Page 2 / 2')
+      expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+      expect(wrapper.text()).toContain('#SALE-012')
+
+      await wrapper.find('#sales-from').setValue('2026-12-01')
+      await wrapper.find('form').trigger('submit.prevent')
+      await flushPromises()
+
+      expect(salesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 10 }))
+      expect(wrapper.text()).toContain('Showing 1–10 of 12 sales')
+      expect(wrapper.text()).toContain('Page 1 / 2')
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

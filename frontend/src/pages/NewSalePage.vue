@@ -1,19 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { storeToRefs } from 'pinia'
-import { useProductsStore } from '@/stores/products'
+import { productsApi } from '@/api/products'
+import { normalizePaginatedResponse } from '@/api/pagination'
 import { useSalesStore } from '@/stores/sales'
 import ProductSelect from '@/components/ProductSelect.vue'
 import CartTable from '@/components/CartTable.vue'
 import SaleSummary from '@/components/SaleSummary.vue'
 import ErrorBanner from '@/components/ErrorBanner.vue'
-import type { CartItem, CartLine, PaymentMethod, Sale } from '@/types'
+import type { CartItem, CartLine, PaymentMethod, Product, Sale } from '@/types'
 import { useI18n } from '@/i18n'
 
-const productsStore = useProductsStore()
 const { t } = useI18n()
 const salesStore = useSalesStore()
-const { status: productsStatus, error: productsError } = storeToRefs(productsStore)
+
+const products = ref<Product[]>([])
+const productById = ref<Record<string, Product>>({})
+const total = ref(0)
+const page = ref(1)
+const pageSize = 10
+const search = ref('')
+const productsStatus = ref<'loading' | 'success' | 'error'>('loading')
+const productsError = ref<string | null>(null)
+let activeRequest = 0
 
 const cart = ref<CartItem[]>([])
 const errorMessage = ref<string | null>(null)
@@ -23,13 +31,58 @@ const showAllReceiptItems = ref(false)
 const saving = ref(false)
 const paymentMethod = ref<PaymentMethod | ''>('')
 
-onMounted(() => productsStore.fetchAll())
+async function loadProducts() {
+  const requestId = ++activeRequest
+  productsStatus.value = 'loading'
+  productsError.value = null
+  try {
+    const response = normalizePaginatedResponse(
+      await productsApi.list({
+        page: page.value,
+        pageSize,
+        active: true,
+        search: search.value.trim() || undefined,
+      }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeRequest) return
+    const activeItems = response.items.filter((p) => p.active)
+    products.value = activeItems
+    total.value = response.total
+    page.value = response.page
 
-const activeProducts = computed(() => productsStore.products.filter((p) => p.active))
+    const nextMap = { ...productById.value }
+    for (const item of activeItems) {
+      nextMap[item.id] = item
+    }
+    productById.value = nextMap
+    productsStatus.value = 'success'
+  } catch (e) {
+    if (requestId !== activeRequest) return
+    productsError.value = e instanceof Error ? e.message : t('Something went wrong')
+    productsStatus.value = 'error'
+  }
+}
+
+onMounted(() => {
+  void loadProducts()
+})
+
+function onSearchChange(nextSearch: string) {
+  search.value = nextSearch
+  page.value = 1
+  void loadProducts()
+}
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadProducts()
+}
 
 const cartLines = computed<CartLine[]>(() =>
   cart.value.flatMap((item) => {
-    const product = productsStore.products.find((p) => p.id === item.productId)
+    const product = productById.value[item.productId]
     if (!product) return []
     return [{
       productId: product.id,
@@ -41,7 +94,7 @@ const cartLines = computed<CartLine[]>(() =>
   }),
 )
 
-const total = computed(() =>
+const totalAmount = computed(() =>
   Math.round(cartLines.value.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0) * 100) / 100,
 )
 
@@ -51,9 +104,7 @@ function onAdd(productId: string) {
   savedSale.value = null
   showAllReceiptItems.value = false
 
-  const product = productsStore.products.find(
-    (p) => p.id === productId,
-  )
+  const product = productById.value[productId]
 
   if (!product || !product.active) {
     errorMessage.value = t('This product is unavailable.')
@@ -96,7 +147,25 @@ function onRemove(productId: string) {
 async function onComplete() {
   if (saving.value || !paymentMethod.value || cart.value.length === 0) return
   saving.value = true
-  const result = await salesStore.completeSale(cart.value, paymentMethod.value)
+  const soldCart = [...cart.value]
+  const result = await salesStore.completeSale(cart.value, paymentMethod.value, {
+    resolveProduct: (id) => productById.value[id],
+    refreshProducts: async () => {
+      const nextMap = { ...productById.value }
+      for (const item of soldCart) {
+        const cached = nextMap[item.productId]
+        if (cached) {
+          nextMap[item.productId] = {
+            ...cached,
+            stockQuantity: Math.max(0, cached.stockQuantity - item.quantity),
+          }
+        }
+      }
+      productById.value = nextMap
+      await loadProducts()
+      return productsStatus.value === 'success'
+    },
+  })
   saving.value = false
   if (result.ok) {
     cart.value = []
@@ -125,7 +194,7 @@ function paymentMethodLabel(method: PaymentMethod | null) {
 }
 
 function productName(productId: string) {
-  return productsStore.products.find((product) => product.id === productId)?.name ?? t('Unknown product')
+  return productById.value[productId]?.name ?? t('Unknown product')
 }
 
 function printReceipt() {
@@ -221,17 +290,18 @@ function printReceipt() {
             <h2 class="mb-1" style="font-size: 16px; color: #172b4d">{{ t('Add products to sale') }}</h2>
             <p class="text-muted small mb-3">{{ t('Search and add available products to the cart.') }}</p>
 
-            <p v-if="productsStatus === 'loading'" class="text-muted small">{{ t('Loading products...') }}</p>
-            <div v-else-if="productsStatus === 'error'">
-              <ErrorBanner :message="productsError" />
-              <button class="btn btn-sm btn-outline-secondary mt-2" type="button" @click="productsStore.fetchAll()">
-                {{ t('Try again') }}
-              </button>
-            </div>
             <ProductSelect
-              v-else-if="productsStatus === 'success'"
-              :products="activeProducts"
+              :products="products"
+              :search="search"
+              :page="page"
+              :page-size="pageSize"
+              :total="total"
+              :loading="productsStatus === 'loading'"
+              :error="productsStatus === 'error' ? productsError : null"
               @add="onAdd"
+              @update:search="onSearchChange"
+              @update:page="onPageChange"
+              @retry="loadProducts"
             />
           </div>
         </div>
@@ -255,7 +325,7 @@ function printReceipt() {
               </select>
             </div>
             <SaleSummary
-              :total="total"
+              :total="totalAmount"
               :can-complete="cart.length > 0 && !!paymentMethod && !saving"
               @complete="onComplete"
             />

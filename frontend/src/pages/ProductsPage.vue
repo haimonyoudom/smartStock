@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useProductsStore } from '@/stores/products'
 import ProductTable from '@/components/ProductTable.vue'
+import PaginationControls from '@/components/PaginationControls.vue'
 import type { Product } from '@/types'
 import ProductFormModal from '@/components/ProductFormModal.vue'
 import StockAdjustModal from '@/components/StockAdjustModal.vue'
 import { productsApi } from '@/api/products'
+import { normalizePaginatedResponse } from '@/api/pagination'
 import type { ProductForm } from '@/validation'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/i18n'
@@ -18,26 +19,57 @@ const route = useRoute()
 const auth = useAuthStore()
 const { t } = useI18n()
 const productsStore = useProductsStore()
-const { products, status, error } = storeToRefs(productsStore)
+
+const products = ref<Product[]>([])
+const total = ref(0)
+const status = ref<'loading' | 'success' | 'error'>('loading')
+const error = ref<string | null>(null)
 const search = ref('')
 const page = ref(1)
 const pageSize = 10
+let activeRequest = 0
 
-onMounted(() => productsStore.fetchAll())
+async function loadProducts() {
+  const requestId = ++activeRequest
+  status.value = 'loading'
+  error.value = null
+  try {
+    const response = normalizePaginatedResponse(
+      await productsApi.list({
+        page: page.value,
+        pageSize,
+        search: search.value.trim() || undefined,
+      }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeRequest) return
+    products.value = response.items
+    total.value = response.total
+    page.value = response.page
+    status.value = 'success'
+  } catch (e) {
+    if (requestId !== activeRequest) return
+    error.value = e instanceof Error ? e.message : t('Something went wrong')
+    status.value = 'error'
+  }
+}
+
+onMounted(() => {
+  void loadProducts()
+})
+
+watch(search, () => {
+  page.value = 1
+  void loadProducts()
+})
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadProducts()
+}
 
 const canManage = computed(() => auth.currentUser?.role === 'OWNER')
-const filteredProducts = computed(() => {
-  const query = search.value.trim().toLocaleLowerCase()
-  return products.value.filter((product) =>
-    !query || `${product.name} ${product.sku}`.toLocaleLowerCase().includes(query),
-  )
-})
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredProducts.value.length / pageSize)))
-const visibleProducts = computed(() =>
-  filteredProducts.value.slice((page.value - 1) * pageSize, page.value * pageSize),
-)
-watch(search, () => { page.value = 1 })
-watch(pageCount, (count) => { if (page.value > count) page.value = count })
 const message = ref('')
 const showForm = ref(false)
 const editingProduct = ref<Product | null>(null)
@@ -77,15 +109,7 @@ async function onSave(data: ProductForm & { reason: string }) {
       : await productsApi.create(productData)
     productsStore.replace(saved)
     showForm.value = false
-    if (stockChanged) {
-      try {
-        await productsStore.refreshMovements()
-      } catch (e) {
-        message.value = e instanceof Error
-          ? `Product saved, but movement history could not be refreshed: ${e.message}`
-          : t('Product saved, but movement history could not be refreshed.')
-      }
-    }
+    await loadProducts()
   } catch (e) {
     serverError.value = e instanceof Error ? e.message : t('Could not save the product.')
   } finally {
@@ -94,22 +118,47 @@ async function onSave(data: ProductForm & { reason: string }) {
 }
 
 function onAdjust(product: Product) {
+  stockError.value = null
   adjustingProduct.value = product
 }
 
 async function onSaveAdjust(payload: { change: number; reason: string }) {
   if (!adjustingProduct.value) return
+  const target = adjustingProduct.value
+  if (!Number.isInteger(payload.change) || payload.change === 0) {
+    stockError.value = 'Enter a whole number that is not 0.'
+    message.value = stockError.value
+    return
+  }
+  if (!payload.reason.trim()) {
+    stockError.value = 'A reason is required.'
+    message.value = stockError.value
+    return
+  }
+  if (target.stockQuantity + payload.change < 0) {
+    stockError.value = `Stock cannot go below 0 (${target.name} has ${target.stockQuantity}).`
+    message.value = stockError.value
+    return
+  }
+
   savingStock.value = true
   stockError.value = null
   try {
-    const result = await productsStore.adjustStock(adjustingProduct.value.id, payload.change, payload.reason)
-    if (result.ok) {
-      adjustingProduct.value = null
-      message.value = result.warning ?? t('Stock adjustment saved.')
-    } else {
-      message.value = result.error
-      stockError.value = result.error
-    }
+    const updatedProduct = await productsApi.adjustStock(
+      target.id,
+      payload.change,
+      payload.reason.trim(),
+    )
+    products.value = products.value.map((p) => (p.id === updatedProduct.id ? updatedProduct : p))
+    productsStore.replace(updatedProduct)
+    adjustingProduct.value = null
+    message.value = t('Stock adjustment saved.')
+  } catch (e) {
+    const errMsg = e instanceof Error
+      ? `Could not save stock changes: ${e.message}`
+      : 'Could not save stock changes.'
+    message.value = errMsg
+    stockError.value = errMsg
   } finally {
     savingStock.value = false
   }
@@ -180,7 +229,7 @@ function onHistory(product: Product) {
       <div class="card-body pb-0">
         <div class="d-flex justify-content-between align-items-center mb-3 px-1">
           <h2 class="mb-0" style="font-size: 16px; color: #172b4d">{{ t('Products') }}</h2>
-          <span class="text-muted" style="font-size: 12px">{{ filteredProducts.length }} {{ t('products') }}</span>
+          <span class="text-muted" style="font-size: 12px">{{ total }} {{ t('products') }}</span>
         </div>
         <div class="px-1 pb-3">
           <label class="visually-hidden" for="products-search">{{ t('Search products') }}</label>
@@ -194,34 +243,37 @@ function onHistory(product: Product) {
         </div>
       </div>
 
-      <p v-if="status === 'loading'" class="text-muted px-4 pb-3">{{ t('Loading...') }}</p>
+      <p v-if="status === 'loading'" class="text-muted px-4 pb-3" role="status">{{ t('Loading...') }}</p>
 
-      <div v-else-if="status === 'error'" class="px-4 pb-3">
+      <div v-else-if="status === 'error'" class="px-4 pb-3" role="alert">
         <p class="text-danger mb-2">{{ error }}</p>
-        <button class="btn btn-sm btn-outline-secondary" type="button" @click="productsStore.fetchAll()">
+        <button class="btn btn-sm btn-outline-secondary" type="button" @click="loadProducts">
           {{ t('Try again') }}
         </button>
       </div>
 
-      <p v-else-if="status === 'success' && filteredProducts.length === 0" class="text-muted px-4 pb-3">
-        {{ products.length === 0 ? t('No products yet. Add your first one.') : t('No products match your search.') }}
+      <p v-else-if="status === 'success' && products.length === 0" class="text-muted px-4 pb-3">
+        {{ search.trim() ? t('No products match your search.') : t('No products yet. Add your first one.') }}
       </p>
 
       <ProductTable
         v-else-if="status === 'success'"
-        :products="visibleProducts"
+        :products="products"
         :can-manage="canManage"
         @edit="onEdit"
         @adjust="onAdjust"
         @history="onHistory"
       />
-      <div v-if="status === 'success' && filteredProducts.length > 0" class="d-flex justify-content-between align-items-center gap-2 p-3">
-        <span class="small text-muted">{{ t('Page') }} {{ page }} / {{ pageCount }}</span>
-        <div class="btn-group btn-group-sm" role="group" :aria-label="t('Product pages')">
-          <button class="btn btn-outline-secondary" type="button" :disabled="page <= 1" @click="page--">{{ t('Previous') }}</button>
-          <button class="btn btn-outline-secondary" type="button" :disabled="page >= pageCount" @click="page++">{{ t('Next') }}</button>
-        </div>
-      </div>
+      <PaginationControls
+        v-if="status === 'success' && total > 0"
+        class="p-3"
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        item-label="products"
+        aria-label="Product pages"
+        @update:page="onPageChange"
+      />
     </div>
 
     <p v-if="message" class="mt-3 text-danger small">{{ message }}</p>

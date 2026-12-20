@@ -18,7 +18,7 @@ function queryString(query: StockMovementListQuery) {
 export const stockMovementsApi = {
   list: (query: StockMovementListQuery = {}) =>
     http<PaginatedResponse<StockMovement>>(`/stockMovements${queryString(query)}`),
-  listByProduct: (productId: string, query: PaginationQuery = {}) =>
+  listByProduct: (productId: string, query: Omit<StockMovementListQuery, 'productId'> = {}) =>
     http<PaginatedResponse<StockMovement>>(
       `/stockMovements${queryString({ ...query, productId })}`,
     ),

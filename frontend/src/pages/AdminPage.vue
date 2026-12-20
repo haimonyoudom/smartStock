@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import CashierFormModal from '@/components/CashierFormModal.vue'
+import PaginationControls from '@/components/PaginationControls.vue'
 import { usersApi, type UserSummary } from '@/api/users'
-import { fetchAllPages } from '@/api/pagination'
+import { normalizePaginatedResponse } from '@/api/pagination'
 import { useI18n } from '@/i18n'
 
 const { t } = useI18n()
 const users = ref<UserSummary[]>([])
+const total = ref(0)
 const usersStatus = ref<'loading' | 'success' | 'error'>('loading')
 const usersError = ref<string | null>(null)
 const userActionId = ref<string | null>(null)
@@ -17,37 +19,54 @@ const showCashierForm = ref(false)
 const search = ref('')
 const page = ref(1)
 const pageSize = 10
-const filteredUsers = computed(() => {
-  const query = search.value.trim().toLocaleLowerCase()
-  return users.value.filter((user) =>
-    !query || `${user.name} ${user.email}`.toLocaleLowerCase().includes(query),
-  )
-})
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredUsers.value.length / pageSize)))
-const visibleUsers = computed(() => filteredUsers.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-watch(search, () => { page.value = 1 })
-watch(pageCount, (count) => { if (page.value > count) page.value = count })
+let activeRequest = 0
 
 async function loadUsers() {
+  const requestId = ++activeRequest
   usersStatus.value = 'loading'
   usersError.value = null
   try {
-    users.value = await fetchAllPages((query) => usersApi.list(query))
+    const response = normalizePaginatedResponse(
+      await usersApi.list({
+        page: page.value,
+        pageSize,
+        search: search.value.trim() || undefined,
+      }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeRequest) return
+    users.value = response.items
+    total.value = response.total
+    page.value = response.page
     usersStatus.value = 'success'
   } catch (error) {
+    if (requestId !== activeRequest) return
     usersStatus.value = 'error'
     usersError.value = error instanceof Error ? error.message : t('Could not load users.')
   }
 }
 
-onMounted(loadUsers)
+onMounted(() => {
+  void loadUsers()
+})
+
+watch(search, () => {
+  page.value = 1
+  void loadUsers()
+})
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadUsers()
+}
 
 async function createCashier(data: { name: string; email: string; password: string }) {
   savingUser.value = true
   userFormError.value = null
   try {
-    const created = await usersApi.createCashier(data)
-    users.value = [created, ...users.value]
+    await usersApi.createCashier(data)
+    page.value = 1
     await loadUsers()
     showCashierForm.value = false
     notice.value = usersStatus.value === 'success'
@@ -97,16 +116,17 @@ async function toggleUser(user: UserSummary) {
           </button>
         </div>
 
+        <label class="visually-hidden" for="users-search">{{ t('Search users') }}</label>
+        <input id="users-search" v-model="search" class="form-control mb-3" type="search" :placeholder="t('Search by name or email')" />
+
         <p v-if="usersStatus === 'loading'" class="text-muted mb-0" role="status">{{ t('Loading users...') }}</p>
         <div v-else-if="usersStatus === 'error'" class="alert alert-danger mb-0" role="alert">
           {{ usersError }}
           <button class="btn btn-sm btn-outline-danger ms-2" type="button" @click="loadUsers">{{ t('Retry') }}</button>
         </div>
         <template v-else>
-          <label class="visually-hidden" for="users-search">{{ t('Search users') }}</label>
-          <input id="users-search" v-model="search" class="form-control mb-3" type="search" :placeholder="t('Search by name or email')" />
-          <div v-if="filteredUsers.length === 0" class="text-muted py-2">
-            {{ users.length ? t('No users match your search.') : t('No users found.') }}
+          <div v-if="users.length === 0" class="text-muted py-2">
+            {{ search.trim() ? t('No users match your search.') : t('No users found.') }}
           </div>
           <template v-else>
             <div class="table-responsive">
@@ -115,7 +135,7 @@ async function toggleUser(user: UserSummary) {
                   <tr><th scope="col">{{ t('Name') }}</th><th scope="col">{{ t('Email') }}</th><th scope="col">{{ t('Role') }}</th><th scope="col">{{ t('Status') }}</th><th scope="col"><span class="visually-hidden">{{ t('Actions') }}</span></th></tr>
                 </thead>
                 <tbody>
-                  <tr v-for="user in visibleUsers" :key="user.id">
+                  <tr v-for="user in users" :key="user.id">
                     <td>{{ user.name }}</td>
                     <td>{{ user.email }}</td>
                     <td>{{ user.role }}</td>
@@ -137,13 +157,15 @@ async function toggleUser(user: UserSummary) {
                 </tbody>
               </table>
             </div>
-            <div class="d-flex justify-content-between align-items-center gap-2 pt-3">
-              <span class="small text-muted">{{ t('Page') }} {{ page }} / {{ pageCount }} · {{ filteredUsers.length }} {{ t('users') }}</span>
-              <div class="btn-group btn-group-sm" role="group" :aria-label="t('User pages')">
-                <button class="btn btn-outline-secondary" type="button" :disabled="page <= 1" @click="page--">{{ t('Previous') }}</button>
-                <button class="btn btn-outline-secondary" type="button" :disabled="page >= pageCount" @click="page++">{{ t('Next') }}</button>
-              </div>
-            </div>
+            <PaginationControls
+              class="pt-3"
+              :page="page"
+              :page-size="pageSize"
+              :total="total"
+              item-label="users"
+              aria-label="User pages"
+              @update:page="onPageChange"
+            />
           </template>
         </template>
         <p v-if="usersError && usersStatus === 'success'" class="text-danger small mt-3 mb-0" role="alert">{{ usersError }}</p>

@@ -1,32 +1,66 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { storeToRefs } from 'pinia'
+import { productsApi } from '@/api/products'
+import { normalizePaginatedResponse } from '@/api/pagination'
 import { useProductsStore } from '@/stores/products'
 import LowStockTable from '@/components/LowStockTable.vue'
+import PaginationControls from '@/components/PaginationControls.vue'
 import StockAdjustModal from '@/components/StockAdjustModal.vue'
 import type { Product } from '@/types'
 import { useI18n } from '@/i18n'
 
 const productsStore = useProductsStore()
 const { t } = useI18n()
-const { status: productsStatus, error: productsError } = storeToRefs(productsStore)
+
+const lowStockProducts = ref<Product[]>([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = 10
+const status = ref<'loading' | 'success' | 'error'>('loading')
+const loadError = ref<string | null>(null)
+let activeRequest = 0
 
 const adjustingProductId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const savingStock = ref(false)
 
-onMounted(() => productsStore.fetchAll())
+async function loadLowStock() {
+  const requestId = ++activeRequest
+  status.value = 'loading'
+  loadError.value = null
+  try {
+    const response = normalizePaginatedResponse(
+      await productsApi.listLowStock({ page: page.value, pageSize }),
+      page.value,
+      pageSize,
+    )
+    if (requestId !== activeRequest) return
+    lowStockProducts.value = response.items
+    total.value = response.total
+    page.value = response.page
+    status.value = 'success'
+  } catch (e) {
+    if (requestId !== activeRequest) return
+    loadError.value = e instanceof Error ? e.message : t('Something went wrong')
+    status.value = 'error'
+  }
+}
 
-// A product is in the list while stock <= threshold, and leaves it automatically.
-const lowStockProducts = computed(() =>
-  productsStore.products.filter((p) => p.active && p.stockQuantity <= p.lowStockThreshold),
-)
+onMounted(() => {
+  void loadLowStock()
+})
+
+function onPageChange(nextPage: number) {
+  page.value = nextPage
+  void loadLowStock()
+}
+
 const outOfStockProducts = computed(() =>
   lowStockProducts.value.filter((product) => product.stockQuantity === 0),
 )
 
 const adjustingProduct = computed(
-  () => productsStore.products.find((p) => p.id === adjustingProductId.value) ?? null,
+  () => lowStockProducts.value.find((p) => p.id === adjustingProductId.value) ?? null,
 )
 
 function onAdjust(product: Product) {
@@ -36,15 +70,36 @@ function onAdjust(product: Product) {
 
 async function onSave(payload: { change: number; reason: string }) {
   if (!adjustingProductId.value) return
+  const target = adjustingProduct.value
+  if (!target) return
+  if (!Number.isInteger(payload.change) || payload.change === 0) {
+    errorMessage.value = 'Enter a whole number that is not 0.'
+    return
+  }
+  if (!payload.reason.trim()) {
+    errorMessage.value = 'A reason is required.'
+    return
+  }
+  if (target.stockQuantity + payload.change < 0) {
+    errorMessage.value = `Stock cannot go below 0 (${target.name} has ${target.stockQuantity}).`
+    return
+  }
+
   savingStock.value = true
   try {
-    const result = await productsStore.adjustStock(adjustingProductId.value, payload.change, payload.reason)
-    if (result.ok) {
-      adjustingProductId.value = null
-      errorMessage.value = result.warning ?? t('Stock adjustment saved.')
-    } else {
-      errorMessage.value = result.error
-    }
+    const updatedProduct = await productsApi.adjustStock(
+      adjustingProductId.value,
+      payload.change,
+      payload.reason.trim(),
+    )
+    productsStore.replace(updatedProduct)
+    adjustingProductId.value = null
+    errorMessage.value = null
+    await loadLowStock()
+  } catch (e) {
+    errorMessage.value = e instanceof Error
+      ? `Could not save stock changes: ${e.message}`
+      : 'Could not save stock changes.'
   } finally {
     savingStock.value = false
   }
@@ -63,10 +118,10 @@ function onCancel() {
       {{ t('Manage your store with a clear, simple workflow.') }}
     </p>
 
-    <div v-if="productsStatus === 'loading'" class="text-muted" role="status">{{ t('Loading alerts...') }}</div>
-    <div v-else-if="productsStatus === 'error'" class="alert alert-danger" role="alert">
-      <p class="mb-2">{{ productsError }}</p>
-      <button class="btn btn-sm btn-outline-danger" type="button" @click="productsStore.fetchAll()">{{ t('Try again') }}</button>
+    <div v-if="status === 'loading'" class="text-muted" role="status">{{ t('Loading alerts...') }}</div>
+    <div v-else-if="status === 'error'" class="alert alert-danger" role="alert">
+      <p class="mb-2">{{ loadError }}</p>
+      <button class="btn btn-sm btn-outline-danger" type="button" @click="loadLowStock">{{ t('Try again') }}</button>
     </div>
 
     <template v-else>
@@ -75,7 +130,7 @@ function onCancel() {
           <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
               <span class="text-muted small">{{ t('Low-stock products') }}</span>
-              <strong class="d-block fs-3 text-warning">{{ lowStockProducts.length }}</strong>
+              <strong class="d-block fs-3 text-warning">{{ total }}</strong>
             </div>
           </div>
         </div>
@@ -89,7 +144,7 @@ function onCancel() {
         </div>
       </div>
 
-      <p v-if="lowStockProducts.length > 0" class="alert alert-warning" role="status">
+      <p v-if="total > 0" class="alert alert-warning" role="status">
         {{ t('Stock is at or below its low-stock threshold. Adjust stock to keep sales moving.') }}
       </p>
       <div v-if="errorMessage" class="alert alert-danger py-2" role="alert">{{ errorMessage }}</div>
@@ -102,6 +157,16 @@ function onCancel() {
           </div>
         </div>
         <LowStockTable :products="lowStockProducts" @adjust="onAdjust" />
+        <PaginationControls
+          v-if="total > 0"
+          class="p-3"
+          :page="page"
+          :page-size="pageSize"
+          :total="total"
+          item-label="products"
+          aria-label="Low-stock product pages"
+          @update:page="onPageChange"
+        />
       </div>
 
       <StockAdjustModal
