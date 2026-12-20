@@ -7,9 +7,14 @@ import { JwtAuthGuard } from './auth.guard.js';
 import { RolesGuard } from './roles.guard.js';
 import { JWT_AUDIENCE, JWT_ISSUER, JWT_TTL_SECONDS } from './auth.constants.js';
 
+const authRateLimit = Number(process.env.AUTH_RATE_LIMIT ?? 5);
+if (!Number.isSafeInteger(authRateLimit) || authRateLimit < 1) {
+  throw new Error('AUTH_RATE_LIMIT must be a positive integer');
+}
+
 @Module({
   imports: [
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 5 }]),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: authRateLimit }]),
     JwtModule.registerAsync({
       useFactory: () => {
         const secret = process.env.JWT_SECRET;

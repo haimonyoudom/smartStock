@@ -118,6 +118,35 @@ npm run test:e2e
 
 Backend unit tests cover auth/session failures, role and tenant authorization, product validation and stock adjustments, sale rounding/stock checks/voiding, and cashier account rules. Backend E2E tests cover auth, product/sale/user routes, stock adjustments, cashier history, concurrent sales, and cross-business isolation. Frontend tests cover locale switching and the New Sale page's initial/cart totals, stock limits, successful checkout, and API error handling.
 
+### Playwright E2E tests
+
+The Playwright suite uses its own `smartstock_e2e` database and ports 3100 (API)
+and 5273 (web). Install the API and frontend dependencies once, and start only
+the PostgreSQL service:
+
+```bash
+cd api && npm install
+cd ../frontend && npm install
+cd ..
+docker compose up -d postgres
+docker compose exec postgres createdb -U smartstock smartstock_e2e
+```
+
+The `createdb` command is needed once. From the repository root, install the
+E2E dependencies, install Chromium, and run the suite:
+
+```bash
+cd e2e
+npm install
+npx playwright install chromium
+npm test
+```
+
+Playwright starts the API and web app itself; they do not need to be running
+separately. Each run resets and seeds only `smartstock_e2e`. The default seeded
+Riverside Market accounts are `owner@riverside.test` and
+`cashier@riverside.test`, both with password `SmartStock123!`.
+
 For frontend component tests:
 
 ```bash

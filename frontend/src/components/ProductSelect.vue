@@ -24,6 +24,7 @@ const filteredProducts = computed(() => products.filter((p) =>
     <div
       v-for="product in filteredProducts"
       :key="product.id"
+      data-testid="product-select-item"
       class="d-flex justify-content-between align-items-center border rounded p-2 p-sm-3 bg-white"
     >
       <div class="pe-2">

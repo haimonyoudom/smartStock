@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { productsApi } from '@/api/products'
 import { salesApi } from '@/api/sales'
@@ -29,6 +29,9 @@ const paymentMethodDraft = ref('')
 const searchDraft = ref('')
 const applied = ref({ from: '', to: '', paymentMethod: '', search: '' })
 const selectedId = ref<string | null>(null)
+const showAllReceiptItems = ref(false)
+const mobileSalesList = ref<HTMLElement | null>(null)
+const cashierNamesThatFit = ref(new Set<string>())
 const trendPeriod = ref<TrendPeriod>('daily')
 
 const paymentMethods: (PaymentMethod | null)[] = ['CASH', 'KHQR', 'BANK_TRANSFER', 'CARD', 'OTHER', null]
@@ -218,6 +221,10 @@ function receipt(sale: Sale) {
   return `#${sale.saleNumber}`
 }
 
+function shortReceipt(sale: Sale) {
+  return `#${sale.saleNumber.slice(0, 8)}`
+}
+
 function productName(productId: string) {
   return products.value.find((product) => product.id === productId)?.name ?? t('Unknown product')
 }
@@ -227,13 +234,30 @@ function cashierName(sale: Sale) {
   return users.value.find((user) => user.id === sale.createdById)?.name ?? sale.createdById
 }
 
+function updateMobileCashierNames() {
+  const list = mobileSalesList.value
+  if (!list) return
+
+  const fittingNames = new Set<string>()
+  for (const element of list.querySelectorAll<HTMLElement>('[data-cashier-sale-id]')) {
+    const saleId = element.dataset.cashierSaleId
+    const availableWidth = element.parentElement?.clientWidth ?? 0
+    if (saleId && availableWidth > 0 && element.scrollWidth <= availableWidth) {
+      fittingNames.add(saleId)
+    }
+  }
+  cashierNamesThatFit.value = fittingNames
+}
+
 function openDetails(saleId: string) {
+  showAllReceiptItems.value = false
   selectedId.value = saleId
   void router.replace({ query: { ...route.query, saleId } })
 }
 
 function closeDetails() {
   selectedId.value = null
+  showAllReceiptItems.value = false
   if (route.query.saleId) {
     const query = { ...route.query }
     delete query.saleId
@@ -249,11 +273,21 @@ watch(
   () => route.query.saleId,
   (saleId) => {
     selectedId.value = typeof saleId === 'string' ? saleId : null
+    showAllReceiptItems.value = false
   },
   { immediate: true },
 )
 
-onMounted(loadSales)
+watch([filteredSales, users], updateMobileCashierNames, { flush: 'post' })
+
+onMounted(() => {
+  window.addEventListener('resize', updateMobileCashierNames)
+  void loadSales()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateMobileCashierNames)
+})
 </script>
 
 <template>
@@ -412,47 +446,87 @@ onMounted(loadSales)
           {{ t(sales.length === 0 ? 'No sales have been recorded yet.' : 'No sales match the selected filters.') }}
         </p>
 
-        <div v-else class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th class="text-uppercase text-muted small">{{ t('Date & time') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Receipt') }}</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Cashier') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Payment method') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Total') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
-                <th class="text-uppercase text-muted small text-end text-md-start">{{ t('Details') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="openDetails(sale.id)">
-                <td class="text-nowrap" style="font-size: 13px">{{ formatDate(sale.saleDate) }}</td>
-                <td style="font-size: 13px">{{ receipt(sale) }}</td>
-                <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 150px" :title="cashierName(sale)">
+        <template v-else>
+          <div class="table-responsive d-none d-md-block">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="text-uppercase text-muted small">{{ t('Date & time') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Receipt') }}</th>
+                  <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('Cashier') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Payment method') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Total') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Status') }}</th>
+                  <th class="text-uppercase text-muted small text-end text-md-start">{{ t('Details') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="sale in filteredSales" :key="sale.id" role="button" @click="openDetails(sale.id)">
+                  <td class="text-nowrap" style="font-size: 13px">{{ formatDate(sale.saleDate) }}</td>
+                  <td style="font-size: 13px">{{ receipt(sale) }}</td>
+                  <td class="d-none d-sm-table-cell text-truncate" style="font-size: 13px; max-width: 150px" :title="cashierName(sale)">
+                    {{ cashierName(sale) }}
+                  </td>
+                  <td style="font-size: 13px">{{ paymentMethodLabel(sale.paymentMethod) }}</td>
+                  <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
+                  <td>
+                    <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
+                      {{ t(sale.status) }}
+                    </span>
+                  </td>
+                  <td class="text-end text-md-start text-nowrap">
+                    <button
+                      class="btn btn-link btn-sm p-0"
+                      style="font-size: 12px"
+                      type="button"
+                      @click.stop="openDetails(sale.id)"
+                    >
+                      {{ t('View details →') }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div ref="mobileSalesList" class="d-md-none d-flex flex-column gap-2">
+            <article
+              v-for="sale in filteredSales"
+              :key="sale.id"
+              class="card border-0 shadow-sm p-3 mobile-sale-card"
+              role="button"
+              tabindex="0"
+              @click="openDetails(sale.id)"
+              @keydown.enter.prevent="openDetails(sale.id)"
+              @keydown.space.prevent="openDetails(sale.id)"
+            >
+              <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                <strong class="fs-5 text-dark">{{ money(sale.totalAmount) }}</strong>
+                <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
+                  {{ t(sale.status) }}
+                </span>
+              </div>
+              <div class="small text-muted mb-1">{{ formatDate(sale.saleDate) }}</div>
+              <div class="d-flex justify-content-between align-items-center gap-2 small">
+                <span class="text-nowrap">{{ shortReceipt(sale) }}</span>
+                <span v-if="sale.paymentMethod" class="text-end text-truncate">
+                  {{ paymentMethodLabel(sale.paymentMethod) }}
+                </span>
+                <span v-else class="text-muted" :title="t('Not recorded')">—</span>
+              </div>
+              <div class="mobile-cashier-slot">
+                <span
+                  class="small text-muted mobile-cashier-name"
+                  :class="{ 'mobile-cashier-name-visible': cashierNamesThatFit.has(sale.id) }"
+                  :data-cashier-sale-id="sale.id"
+                  :aria-hidden="!cashierNamesThatFit.has(sale.id)"
+                >
                   {{ cashierName(sale) }}
-                </td>
-                <td style="font-size: 13px">{{ paymentMethodLabel(sale.paymentMethod) }}</td>
-                <td class="fw-bold" style="font-size: 13px">{{ money(sale.totalAmount) }}</td>
-                <td>
-                  <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
-                    {{ t(sale.status) }}
-                  </span>
-                </td>
-                <td class="text-end text-md-start text-nowrap">
-                  <button
-                    class="btn btn-link btn-sm p-0"
-                    style="font-size: 12px"
-                    type="button"
-                    @click.stop="openDetails(sale.id)"
-                  >
-                    {{ t('View details →') }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                </span>
+              </div>
+            </article>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -486,7 +560,11 @@ onMounted(loadSales)
               <p v-if="selectedSale.items.length === 0" class="text-muted small mb-0">
                 {{ t('No item details recorded for this sale.') }}
               </p>
-              <table v-else class="table table-sm align-middle mb-0">
+              <table
+                v-else
+                class="table table-sm align-middle mb-0 receipt-items-table"
+                :class="{ 'receipt-items-expanded': showAllReceiptItems }"
+              >
                 <thead>
                   <tr class="text-muted small">
                     <th>{{ t('Item') }}</th>
@@ -495,7 +573,14 @@ onMounted(loadSales)
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="item in selectedSale.items" :key="item.id">
+                  <tr
+                    v-for="(item, index) in selectedSale.items"
+                    :key="item.id"
+                    :class="{
+                      'receipt-item-mobile-overflow': index >= 5,
+                      'receipt-item-tablet-overflow': index >= 10,
+                    }"
+                  >
                     <td style="font-size: 13px">
                       {{ productName(item.productId) }}
                       <small class="text-muted d-block">{{ money(item.unitPrice) }} {{ t('each') }}</small>
@@ -505,6 +590,25 @@ onMounted(loadSales)
                   </tr>
                 </tbody>
               </table>
+              <div v-if="selectedSale.items.length > 5" class="no-print">
+                <button
+                  class="btn btn-link btn-sm px-0 receipt-items-toggle receipt-items-toggle-mobile"
+                  type="button"
+                  :aria-expanded="showAllReceiptItems"
+                  @click="showAllReceiptItems = !showAllReceiptItems"
+                >
+                  {{ showAllReceiptItems ? t('Show fewer items') : `${t('Show all items')} (${selectedSale.items.length})` }}
+                </button>
+                <button
+                  v-if="selectedSale.items.length > 10"
+                  class="btn btn-link btn-sm px-0 receipt-items-toggle receipt-items-toggle-tablet"
+                  type="button"
+                  :aria-expanded="showAllReceiptItems"
+                  @click="showAllReceiptItems = !showAllReceiptItems"
+                >
+                  {{ showAllReceiptItems ? t('Show fewer items') : `${t('Show all items')} (${selectedSale.items.length})` }}
+                </button>
+              </div>
             </div>
             <div class="modal-footer bg-white px-4 py-3 justify-content-between">
               <strong>{{ t('Total') }} {{ money(selectedSale.totalAmount) }}</strong>
@@ -543,6 +647,55 @@ tbody tr[role='button'] {
   cursor: pointer;
 }
 
+.mobile-sale-card {
+  cursor: pointer;
+}
+
+.mobile-sale-card:focus-visible {
+  outline: 2px solid #3867ed;
+  outline-offset: 2px;
+}
+
+.mobile-cashier-slot {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.mobile-cashier-name {
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.mobile-cashier-name-visible {
+  position: static;
+  display: block;
+  visibility: visible;
+}
+
+.receipt-items-toggle {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .receipt-items-table:not(.receipt-items-expanded) .receipt-item-mobile-overflow {
+    display: none;
+  }
+  .receipt-items-toggle-mobile {
+    display: inline-block;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .receipt-items-table:not(.receipt-items-expanded) .receipt-item-tablet-overflow {
+    display: none;
+  }
+  .receipt-items-toggle-tablet {
+    display: inline-block;
+  }
+}
+
 @media print {
   :global(body *) {
     visibility: hidden !important;
@@ -579,6 +732,10 @@ tbody tr[role='button'] {
   }
   .no-print {
     display: none !important;
+  }
+  .receipt-items-table tr.receipt-item-mobile-overflow,
+  .receipt-items-table tr.receipt-item-tablet-overflow {
+    display: table-row !important;
   }
 }
 

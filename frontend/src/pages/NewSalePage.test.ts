@@ -131,6 +131,51 @@ describe('NewSalePage', () => {
     expect(wrapper.find('strong.fs-3').text()).toBe('$0.00')
   })
 
+  it('collapses long receipts with mobile and tablet limits and can expand them', async () => {
+    salesApi.create.mockResolvedValue({
+      id: 'sale-a',
+      saleNumber: 'SALE-001',
+      businessId: 'business-a',
+      saleDate: '2026-12-13T00:00:00.000Z',
+      totalAmount: 39,
+      paymentMethod: 'CASH',
+      createdById: 'owner-a',
+      status: 'COMPLETED',
+      items: Array.from({ length: 12 }, (_, index) => ({
+        id: `item-${index}`,
+        saleId: 'sale-a',
+        productId: 'product-a',
+        quantity: 1,
+        unitPrice: 3.25,
+        subtotal: 3.25,
+      })),
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.findAll('button').find((button) => button.text().includes('Add'))?.trigger('click')
+    await wrapper.find('#payment-method').setValue('CASH')
+    await wrapper.findAll('button').find((button) => button.text().includes('Complete sale'))?.trigger('click')
+    await flushPromises()
+
+    const table = wrapper.find('.receipt-items-table')
+    const rows = table.findAll('tbody tr')
+    expect(rows).toHaveLength(12)
+    expect(rows[4]?.classes()).not.toContain('receipt-item-mobile-overflow')
+    expect(rows[5]?.classes()).toContain('receipt-item-mobile-overflow')
+    expect(rows[9]?.classes()).not.toContain('receipt-item-tablet-overflow')
+    expect(rows[10]?.classes()).toContain('receipt-item-tablet-overflow')
+    expect(wrapper.find('.receipt-items-toggle-mobile').text()).toContain('Show all items (12)')
+    expect(wrapper.find('.receipt-items-toggle-tablet').text()).toContain('Show all items (12)')
+
+    await wrapper.find('.receipt-items-toggle-mobile').trigger('click')
+    expect(table.classes()).toContain('receipt-items-expanded')
+    expect(wrapper.find('.receipt-items-toggle-mobile').text()).toContain('Show fewer items')
+
+    await wrapper.find('.receipt-items-toggle-mobile').trigger('click')
+    expect(table.classes()).not.toContain('receipt-items-expanded')
+  })
+
   it('prevents adding more than the available stock', async () => {
     productsApi.list.mockResolvedValue([{ ...product, stockQuantity: 1 }])
     const wrapper = mountPage()

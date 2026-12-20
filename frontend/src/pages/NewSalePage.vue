@@ -19,6 +19,7 @@ const cart = ref<CartItem[]>([])
 const errorMessage = ref<string | null>(null)
 const warningMessage = ref<string | null>(null)
 const savedSale = ref<Sale | null>(null)
+const showAllReceiptItems = ref(false)
 const saving = ref(false)
 const paymentMethod = ref<PaymentMethod | ''>('')
 
@@ -48,6 +49,7 @@ function onAdd(productId: string) {
   errorMessage.value = null
   warningMessage.value = null
   savedSale.value = null
+  showAllReceiptItems.value = false
 
   const product = productsStore.products.find(
     (p) => p.id === productId,
@@ -100,6 +102,7 @@ async function onComplete() {
     cart.value = []
     errorMessage.value = null
     savedSale.value = result.sale
+    showAllReceiptItems.value = false
     paymentMethod.value = ''
     warningMessage.value = result.warning ?? null
   } else {
@@ -156,12 +159,22 @@ function printReceipt() {
           <span><span class="text-muted">{{ t('Payment method') }}:</span> {{ paymentMethodLabel(savedSale.paymentMethod) }}</span>
         </div>
         <div class="table-responsive">
-          <table class="table table-sm align-middle mb-2">
+          <table
+            class="table table-sm align-middle mb-2 receipt-items-table"
+            :class="{ 'receipt-items-expanded': showAllReceiptItems }"
+          >
             <thead>
               <tr><th>{{ t('Item') }}</th><th class="text-center">{{ t('Qty') }}</th><th class="text-end">{{ t('Subtotal') }}</th></tr>
             </thead>
             <tbody>
-              <tr v-for="item in savedSale.items" :key="item.id">
+              <tr
+                v-for="(item, index) in savedSale.items"
+                :key="item.id"
+                :class="{
+                  'receipt-item-mobile-overflow': index >= 5,
+                  'receipt-item-tablet-overflow': index >= 10,
+                }"
+              >
                 <td>
                   {{ productName(item.productId) }}
                   <small class="d-block text-muted">{{ t('Product ID') }}: {{ item.productId }}</small>
@@ -175,6 +188,26 @@ function printReceipt() {
               <tr><th colspan="2">{{ t('Total') }}</th><th class="text-end">{{ `$${savedSale.totalAmount.toFixed(2)}` }}</th></tr>
             </tfoot>
           </table>
+          <div class="no-print">
+            <button
+              v-if="savedSale.items.length > 5"
+              class="btn btn-link btn-sm px-0 receipt-items-toggle receipt-items-toggle-mobile"
+              type="button"
+              :aria-expanded="showAllReceiptItems"
+              @click="showAllReceiptItems = !showAllReceiptItems"
+            >
+              {{ showAllReceiptItems ? t('Show fewer items') : `${t('Show all items')} (${savedSale.items.length})` }}
+            </button>
+            <button
+              v-if="savedSale.items.length > 10"
+              class="btn btn-link btn-sm px-0 receipt-items-toggle receipt-items-toggle-tablet"
+              type="button"
+              :aria-expanded="showAllReceiptItems"
+              @click="showAllReceiptItems = !showAllReceiptItems"
+            >
+              {{ showAllReceiptItems ? t('Show fewer items') : `${t('Show all items')} (${savedSale.items.length})` }}
+            </button>
+          </div>
         </div>
         <p class="text-muted small mb-0">{{ t('Selecting a method records it only; no payment is processed.') }}</p>
       </div>
@@ -247,9 +280,42 @@ function printReceipt() {
 .page-title {
   font-size: 22px;
 }
+
+.receipt-items-toggle {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .receipt-items-table:not(.receipt-items-expanded) .receipt-item-mobile-overflow {
+    display: none;
+  }
+  .receipt-items-toggle-mobile {
+    display: inline-block;
+  }
+}
+
 @media (min-width: 768px) {
   .page-title {
     font-size: 26px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .receipt-items-table:not(.receipt-items-expanded) .receipt-item-tablet-overflow {
+    display: none;
+  }
+  .receipt-items-toggle-tablet {
+    display: inline-block;
+  }
+}
+
+@media print {
+  .receipt-items-table tr.receipt-item-mobile-overflow,
+  .receipt-items-table tr.receipt-item-tablet-overflow {
+    display: table-row !important;
+  }
+  .receipt-items-toggle {
+    display: none !important;
   }
 }
 </style>

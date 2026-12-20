@@ -112,42 +112,63 @@ function formatType(type: string) {
 
         <p v-if="movements.length === 0" class="text-muted px-4 pb-4">{{ t('No stock movements yet.') }}</p>
 
-        <div v-else class="table-responsive">
-          <table class="table table-striped table-hover align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th class="text-uppercase text-muted small">{{ t('Date') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Type') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Change') }}</th>
-                <th class="text-uppercase text-muted small">{{ t('Reason') }}</th>
-                <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('By') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in movements" :key="m.id">
-                <td class="text-muted" style="font-size: 12px; white-space: nowrap">{{ formatDate(m.createdAt) }}</td>
-                <td>
-                  <span class="badge" style="background: #eef1ff; color: #3f51b5; font-size: 11px">
-                    {{ t(formatType(m.movementType)) }}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    class="fw-bold"
-                    :class="m.quantityChange > 0 ? 'text-success' : 'text-danger'"
-                    style="font-size: 13px"
-                  >
-                    {{ m.quantityChange > 0 ? '+' : '' }}{{ m.quantityChange }}
-                  </span>
-                </td>
-                <td style="font-size: 12px">{{ m.reason }}</td>
-                <td class="text-muted d-none d-sm-table-cell text-truncate" style="font-size: 12px; max-width: 120px" :title="m.userId">
-                  {{ m.userId }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <template v-else>
+          <div class="table-responsive d-none d-md-block">
+            <table class="table table-striped table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="text-uppercase text-muted small">{{ t('Date') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Type') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Change') }}</th>
+                  <th class="text-uppercase text-muted small">{{ t('Reason') }}</th>
+                  <th class="text-uppercase text-muted small d-none d-sm-table-cell">{{ t('By') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in movements" :key="m.id">
+                  <td class="text-muted" style="font-size: 12px; white-space: nowrap">{{ formatDate(m.createdAt) }}</td>
+                  <td>
+                    <span class="badge" style="background: #eef1ff; color: #3f51b5; font-size: 11px">
+                      {{ t(formatType(m.movementType)) }}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      class="fw-bold"
+                      :class="m.quantityChange > 0 ? 'text-success' : 'text-danger'"
+                      style="font-size: 13px"
+                    >
+                      {{ m.quantityChange > 0 ? '+' : '' }}{{ m.quantityChange }}
+                    </span>
+                  </td>
+                  <td style="font-size: 12px">{{ m.reason }}</td>
+                  <td class="text-muted d-none d-sm-table-cell text-truncate" style="font-size: 12px; max-width: 120px" :title="m.userId">
+                    {{ m.userId }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="d-md-none d-flex flex-column gap-2 p-3 mobile-stock-history-list">
+            <article
+              v-for="m in movements"
+              :key="m.id"
+              class="card border rounded-3 p-3"
+            >
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="badge" style="background: #eef1ff; color: #3f51b5; font-size: 11px">
+                  {{ t(formatType(m.movementType)) }}
+                </span>
+                <strong :class="m.quantityChange > 0 ? 'text-success' : 'text-danger'">
+                  {{ m.quantityChange > 0 ? '+' : '' }}{{ m.quantityChange }}
+                </strong>
+              </div>
+              <div class="small text-muted mt-2">{{ formatDate(m.createdAt) }}</div>
+              <div class="small mt-1">{{ t('Reason') }}: {{ m.reason || '—' }}</div>
+              <div class="small text-muted text-truncate">{{ t('By') }}: {{ m.userId }}</div>
+            </article>
+          </div>
+        </template>
       </div>
     </template>
   </section>

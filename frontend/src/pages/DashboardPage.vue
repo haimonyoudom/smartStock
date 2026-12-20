@@ -223,23 +223,46 @@ onMounted(loadDashboard)
               <p v-if="lowStockProducts.length === 0" class="text-muted small mb-0">
                 {{ t('No products are low on stock.') }}
               </p>
-              <div v-else class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
-                  <thead>
-                    <tr><th>{{ t('Product') }}</th><th>{{ t('SKU') }}</th><th>{{ t('Current stock') }}</th><th>{{ t('Status') }}</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="product in lowStockProducts.slice(0, 6)" :key="product.id">
-                      <td><RouterLink :to="{ name: 'product-detail', params: { id: product.id } }">{{ product.name }}</RouterLink></td>
-                      <td>{{ product.sku }}</td>
-                      <td>{{ product.stockQuantity }}</td>
-                      <td><span class="badge" :class="product.stockQuantity === 0 ? 'text-bg-danger' : 'text-bg-warning'">
+              <template v-else>
+                <div class="table-responsive d-none d-md-block">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr><th>{{ t('Product') }}</th><th>{{ t('SKU') }}</th><th>{{ t('Current stock') }}</th><th>{{ t('Status') }}</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="product in lowStockProducts.slice(0, 6)" :key="product.id">
+                        <td><RouterLink :to="{ name: 'product-detail', params: { id: product.id } }">{{ product.name }}</RouterLink></td>
+                        <td>{{ product.sku }}</td>
+                        <td>{{ product.stockQuantity }}</td>
+                        <td><span class="badge" :class="product.stockQuantity === 0 ? 'text-bg-danger' : 'text-bg-warning'">
+                          {{ product.stockQuantity === 0 ? t('Out of stock') : t('Low stock') }}
+                        </span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="d-md-none d-flex flex-column gap-2 dashboard-mobile-low-stock">
+                  <article
+                    v-for="product in lowStockProducts.slice(0, 6)"
+                    :key="product.id"
+                    class="card border rounded-3 p-3"
+                  >
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                      <RouterLink
+                        :to="{ name: 'product-detail', params: { id: product.id } }"
+                        class="fw-semibold text-decoration-none text-break"
+                      >{{ product.name }}</RouterLink>
+                      <span class="badge text-nowrap" :class="product.stockQuantity === 0 ? 'text-bg-danger' : 'text-bg-warning'">
                         {{ product.stockQuantity === 0 ? t('Out of stock') : t('Low stock') }}
-                      </span></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                      </span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 mt-2 small">
+                      <span class="text-muted text-break">{{ t('SKU') }}: {{ product.sku }}</span>
+                      <span class="text-nowrap">{{ t('Current stock') }}: <strong>{{ product.stockQuantity }}</strong></span>
+                    </div>
+                  </article>
+                </div>
+              </template>
             </div>
           </div>
         </section>
@@ -252,21 +275,43 @@ onMounted(loadDashboard)
                 <RouterLink to="/sales" class="btn btn-sm btn-outline-primary">{{ t('View all') }}</RouterLink>
               </div>
               <p v-if="recentSales.length === 0" class="text-muted small mb-0">{{ t('No sales have been recorded yet.') }}</p>
-              <div v-else class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
-                  <thead>
-                    <tr><th>{{ t('Receipt') }}</th><th>{{ t('Date & time') }}</th><th>{{ t('Cashier') }}</th><th class="text-end">{{ t('Total') }}</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="sale in recentSales" :key="sale.id">
-                      <td><RouterLink :to="{ name: 'sale', query: { saleId: sale.id } }">#{{ sale.saleNumber }}</RouterLink></td>
-                      <td class="text-nowrap">{{ formatDate(sale.saleDate) }}</td>
-                      <td>{{ cashierName(sale) }}</td>
-                      <td class="text-end">{{ money(sale.totalAmount) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <template v-else>
+                <div class="table-responsive d-none d-md-block">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr><th>{{ t('Receipt') }}</th><th>{{ t('Date & time') }}</th><th>{{ t('Cashier') }}</th><th class="text-end">{{ t('Total') }}</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="sale in recentSales" :key="sale.id">
+                        <td><RouterLink :to="{ name: 'sale', query: { saleId: sale.id } }">#{{ sale.saleNumber }}</RouterLink></td>
+                        <td class="text-nowrap">{{ formatDate(sale.saleDate) }}</td>
+                        <td>{{ cashierName(sale) }}</td>
+                        <td class="text-end">{{ money(sale.totalAmount) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="d-md-none d-flex flex-column gap-2 dashboard-mobile-sales">
+                  <RouterLink
+                    v-for="sale in recentSales"
+                    :key="sale.id"
+                    :to="{ name: 'sale', query: { saleId: sale.id } }"
+                    class="card border rounded-3 p-3 text-decoration-none text-dark"
+                  >
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                      <strong class="fs-5">{{ money(sale.totalAmount) }}</strong>
+                      <span class="badge" :class="sale.status === 'COMPLETED' ? 'text-bg-success' : 'text-bg-secondary'">
+                        {{ t(sale.status) }}
+                      </span>
+                    </div>
+                    <div class="small text-muted mb-1">{{ formatDate(sale.saleDate) }}</div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 small">
+                      <span class="text-nowrap">#{{ sale.saleNumber.slice(0, 8) }}</span>
+                      <span class="small text-muted text-truncate dashboard-cashier-name">{{ cashierName(sale) }}</span>
+                    </div>
+                  </RouterLink>
+                </div>
+              </template>
             </div>
           </div>
         </section>
@@ -306,6 +351,11 @@ onMounted(loadDashboard)
   place-items: center;
   border-radius: 8px;
   background: #f7f9fc;
+}
+
+.dashboard-cashier-name {
+  min-width: 0;
+  text-align: right;
 }
 
 </style>

@@ -86,6 +86,8 @@ const translations: Record<string, string> = {
   'Current stock': 'ស្តុកបច្ចុប្បន្ន',
   'In stock': 'មានស្តុក',
   'Search and add available products to the cart.': 'ស្វែងរក និងបន្ថែមផលិតផលដែលមានទៅក្នុងកន្ត្រក។',
+  'Show all items': 'បង្ហាញមុខទំនិញទាំងអស់',
+  'Show fewer items': 'បង្ហាញមុខទំនិញតិចជាងមុន',
   'Could not verify your session. Check your connection and sign in again.': 'មិនអាចផ្ទៀងផ្ទាត់វគ្គចូលបានទេ។ សូមពិនិត្យការតភ្ជាប់ ហើយចូលគណនីម្តងទៀត។',
   'Date': 'កាលបរិច្ឆេទ',
   'Date & time': 'កាលបរិច្ឆេទ និងម៉ោង',
