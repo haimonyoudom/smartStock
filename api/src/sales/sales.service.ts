@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma, UserRole, type Product } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -6,6 +10,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { SaleQueryDto } from './dto/sale-query.dto.js';
 import { paginated } from '../common/pagination.js';
+import { SaleItemQueryDto } from './dto/sale-item-query.dto.js';
 
 type SalesAccess = Pick<AuthenticatedUser, 'id' | 'businessId' | 'role'>;
 
@@ -18,7 +23,7 @@ export class SalesService {
     const where: Prisma.SaleWhereInput = {
       ...scope,
       ...(query.status ? { status: query.status } : {}),
-      ...((query.from || query.to)
+      ...(query.from || query.to
         ? {
             saleDate: {
               ...(query.from ? { gte: new Date(query.from) } : {}),
@@ -51,17 +56,32 @@ export class SalesService {
     return sale;
   }
 
-  async findItems(user: SalesAccess, saleId?: string) {
+  async findItems(
+    user: SalesAccess,
+    query: SaleItemQueryDto = new SaleItemQueryDto(),
+  ) {
+    const { saleId, page, pageSize, sortOrder } = query;
     if (saleId) await this.findOne(saleId, user);
-    return this.prisma.saleItem.findMany({
-      where: { sale: this.saleScope(user), ...(saleId ? { saleId } : {}) },
-    });
+    const where = { sale: this.saleScope(user), ...(saleId ? { saleId } : {}) };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.saleItem.findMany({
+        where,
+        orderBy: { id: sortOrder },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.saleItem.count({ where }),
+    ]);
+    return paginated(items, total, page, pageSize);
   }
 
   async create(dto: CreateSaleDto, user: SalesAccess) {
     const requested = new Map<string, number>();
     for (const item of dto.items) {
-      requested.set(item.productId, (requested.get(item.productId) ?? 0) + item.quantity);
+      requested.set(
+        item.productId,
+        (requested.get(item.productId) ?? 0) + item.quantity,
+      );
     }
 
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -70,17 +90,27 @@ export class SalesService {
         const product = await tx.product.findFirst({
           where: { id: productId, businessId: user.businessId },
         });
-        if (!product || !product.active) throw new NotFoundException(`Product ${productId} not found`);
+        if (!product || !product.active)
+          throw new NotFoundException(`Product ${productId} not found`);
         if (product.stockQuantity < quantity) {
-          throw new ConflictException(`Insufficient stock for product ${productId}`);
+          throw new ConflictException(
+            `Insufficient stock for product ${productId}`,
+          );
         }
         products.push({ product, quantity });
       }
 
       const items = dto.items.map((item) => {
-        const product = products.find((entry) => entry.product.id === item.productId)!.product;
+        const product = products.find(
+          (entry) => entry.product.id === item.productId,
+        )!.product;
         const subtotal = this.round(product.sellingPrice * item.quantity);
-        return { productId: product.id, quantity: item.quantity, unitPrice: product.sellingPrice, subtotal };
+        return {
+          productId: product.id,
+          quantity: item.quantity,
+          unitPrice: product.sellingPrice,
+          subtotal,
+        };
       });
 
       const sale = await tx.sale.create({
@@ -88,7 +118,9 @@ export class SalesService {
           businessId: user.businessId,
           saleNumber: randomUUID(),
           createdById: user.id,
-          totalAmount: this.round(items.reduce((sum, item) => sum + item.subtotal, 0)),
+          totalAmount: this.round(
+            items.reduce((sum, item) => sum + item.subtotal, 0),
+          ),
           paymentMethod: dto.paymentMethod,
           items: { create: items },
         },
@@ -106,7 +138,9 @@ export class SalesService {
           data: { stockQuantity: { decrement: entry.quantity } },
         });
         if (updated.count !== 1) {
-          throw new ConflictException(`Insufficient stock for product ${entry.product.id}`);
+          throw new ConflictException(
+            `Insufficient stock for product ${entry.product.id}`,
+          );
         }
         await tx.stockMovement.create({
           data: {
@@ -130,17 +164,22 @@ export class SalesService {
         include: { items: true },
       });
       if (!sale) throw new NotFoundException(`Sale ${id} not found`);
-      if (sale.status !== 'COMPLETED') throw new ConflictException('Sale is not completed');
+      if (sale.status !== 'COMPLETED')
+        throw new ConflictException('Sale is not completed');
 
       const voided = await tx.sale.updateMany({
         where: { id, ...this.saleScope(user), status: 'COMPLETED' },
         data: { status: 'VOIDED' },
       });
-      if (voided.count !== 1) throw new ConflictException('Sale is not completed');
+      if (voided.count !== 1)
+        throw new ConflictException('Sale is not completed');
 
       const quantities = new Map<string, number>();
       for (const item of sale.items) {
-        quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+        quantities.set(
+          item.productId,
+          (quantities.get(item.productId) ?? 0) + item.quantity,
+        );
       }
 
       for (const [productId, quantity] of quantities) {
@@ -149,7 +188,9 @@ export class SalesService {
           data: { stockQuantity: { increment: quantity } },
         });
         if (restored.count !== 1) {
-          throw new ConflictException(`Unable to restore stock for product ${productId}`);
+          throw new ConflictException(
+            `Unable to restore stock for product ${productId}`,
+          );
         }
 
         await tx.stockMovement.create({

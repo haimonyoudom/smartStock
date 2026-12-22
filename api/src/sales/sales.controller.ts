@@ -5,6 +5,7 @@ import { CreateSaleDto } from './dto/create-sale.dto.js';
 import { SalesService } from './sales.service.js';
 import { SaleQueryDto } from './dto/sale-query.dto.js';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { SaleItemQueryDto } from './dto/sale-item-query.dto.js';
 
 @Controller()
 @UseGuards(JwtAuthGuard)
@@ -34,7 +35,7 @@ export class SalesController {
   }
 
   @Get('saleItems')
-  findItems(@Query('saleId') saleId: string | undefined, @Req() req: AuthenticatedRequest) {
-    return this.salesService.findItems(req.user, saleId);
-  }
+findItems(@Query() query: SaleItemQueryDto, @Req() req: AuthenticatedRequest) {
+  return this.salesService.findItems(req.user, query);
+}
 }

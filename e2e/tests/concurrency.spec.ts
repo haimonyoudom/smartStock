@@ -57,7 +57,8 @@ async function getMovements(owner: BrowserContext, productId: string): Promise<S
   const query = new URLSearchParams({ productId });
   const response = await owner.request.get(`${API_URL}/stockMovements?${query}`);
   expect(response.status()).toBe(200);
-  return (await response.json()) as StockMovement[];
+  const body = (await response.json()) as { items: StockMovement[] };
+  return body.items;
 }
 
 async function adjustStock(
@@ -173,7 +174,7 @@ test("product deactivated while in cashier's cart", async ({ browser }) => {
     await expect(page.getByText('Sale recorded')).toHaveCount(0);
     const salesResponse = await owner.request.get(`${API_URL}/sales`);
     expect(salesResponse.status()).toBe(200);
-    const sales = (await salesResponse.json()) as Sale[];
-    expect(sales.flatMap(({ items }) => items).some(({ productId }) => productId === product.id)).toBe(false);
+    const salesBody = (await salesResponse.json()) as { items: Sale[] };
+    expect(salesBody.items.flatMap(({ items }) => items).some(({ productId }) => productId === product.id)).toBe(false);
   });
 });

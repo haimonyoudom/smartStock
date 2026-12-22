@@ -108,13 +108,50 @@ npm run dev
 
 The backend unit and E2E suites use isolated environments. Unit tests mock Prisma and do not access the database.
 
+### API E2E test database
+
+`npm run test:e2e` uses a dedicated PostgreSQL database, `smartstock_test`.
+Complete the API setup above first, then create the database once, from the
+repository root:
+
 ```bash
-cd api
+docker compose up -d postgres
+docker compose exec postgres createdb -U smartstock smartstock_test
+```
+
+Create `api/.env.test`:
+
+```env
+DATABASE_URL=postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock_test
+TEST_DATABASE_URL=postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock_test
+JWT_SECRET=test-only-secret-at-least-32-characters-long
+```
+
+Apply the migrations to the test database, from `api/`:
+
+```powershell
+# PowerShell
+$env:DATABASE_URL="postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock_test"
+npx prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+```
+
+```bash
+# macOS / Linux / Git Bash
+DATABASE_URL=postgresql://smartstock:smartstock@127.0.0.1:5433/smartstock_test npx prisma migrate deploy
+```
+
+The E2E setup only accepts a localhost database named `smartstock_test` on port
+`5433`, which protects your development and production data.
+
+### Run the API tests
+
+From `api/`:
+
+```bash
 npm test
 npm run test:e2e
 ```
-
-`npm run test:e2e` requires a dedicated PostgreSQL test database. Configure `DATABASE_URL`, `TEST_DATABASE_URL`, and `JWT_SECRET` in `api/.env.test`. The E2E setup loads this file and only permits a localhost PostgreSQL URL at port `5433` for `/smartstock_test`, preventing tests from connecting to a production or development database. Start PostgreSQL with `npm run docker:db` and apply migrations to the test database with `npx prisma migrate deploy` before running the suite.
 
 Backend unit tests cover auth/session failures, role and tenant authorization, product validation and stock adjustments, sale rounding/stock checks/voiding, and cashier account rules. Backend E2E tests cover auth, product/sale/user routes, stock adjustments, cashier history, concurrent sales, and cross-business isolation. Frontend tests cover locale switching and the New Sale page's initial/cart totals, stock limits, successful checkout, and API error handling.
 
@@ -124,9 +161,14 @@ The Playwright suite uses its own `smartstock_e2e` database and ports 3100 (API)
 and 5273 (web). Install the API and frontend dependencies once, and start only
 the PostgreSQL service:
 
+Create `api/.env` first (see "Configure and install the API").
+
 ```bash
-cd api && npm install
-cd ../frontend && npm install
+cd api
+npm install
+npx prisma generate
+cd ../frontend
+npm install
 cd ..
 docker compose up -d postgres
 docker compose exec postgres createdb -U smartstock smartstock_e2e
@@ -161,6 +203,7 @@ Frontend tests run in jsdom and mock API calls and Pinia stores.
 
 ## Documentation
 
+- [Swagger API documentation](http://localhost:3000/docs) (while the API is running)
 - [API setup guide](api/README.md)
 - [Database ERD](docs/erd.md)
 - [API contract](docs/api-contract.md)

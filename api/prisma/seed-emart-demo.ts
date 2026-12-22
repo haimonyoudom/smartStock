@@ -44,6 +44,26 @@ const products = [
   { sku: 'HOM002', name: 'Dishwashing Liquid', category: 'Household', sellingPrice: 1.5, stockQuantity: 16, lowStockThreshold: 5 },
   { sku: 'HOM003', name: 'Tissue Pack', category: 'Household', sellingPrice: 0.75, stockQuantity: 28, lowStockThreshold: 8 },
   { sku: 'BEV001', name: 'Instant Coffee Sachet', category: 'Beverages', sellingPrice: 0.25, stockQuantity: 100, lowStockThreshold: 20 },
+  { sku: 'DRK006', name: 'Sprite 330ml', category: 'Drinks', sellingPrice: 0.6, stockQuantity: 36, lowStockThreshold: 10 },
+  { sku: 'DRK007', name: 'Green Tea Bottle 500ml', category: 'Drinks', sellingPrice: 0.85, stockQuantity: 24, lowStockThreshold: 8 },
+  { sku: 'DRK008', name: 'Soy Milk 250ml', category: 'Drinks', sellingPrice: 0.7, stockQuantity: 32, lowStockThreshold: 10 },
+  { sku: 'DRK009', name: 'Iced Coffee Can 240ml', category: 'Drinks', sellingPrice: 1.1, stockQuantity: 22, lowStockThreshold: 8 },
+  { sku: 'FOD005', name: 'Cup Noodles Beef', category: 'Food', sellingPrice: 0.9, stockQuantity: 40, lowStockThreshold: 12 },
+  { sku: 'FOD006', name: 'Chicken Sausage Pack', category: 'Food', sellingPrice: 1.75, stockQuantity: 18, lowStockThreshold: 6 },
+  { sku: 'FOD007', name: 'Steamed Bun Pack', category: 'Food', sellingPrice: 1.4, stockQuantity: 16, lowStockThreshold: 5 },
+  { sku: 'FOD008', name: 'Tuna Can 185g', category: 'Food', sellingPrice: 1.6, stockQuantity: 20, lowStockThreshold: 6 },
+  { sku: 'SNK005', name: 'Seaweed Snack', category: 'Snacks', sellingPrice: 0.65, stockQuantity: 45, lowStockThreshold: 12 },
+  { sku: 'SNK006', name: 'Roasted Peanuts 100g', category: 'Snacks', sellingPrice: 0.95, stockQuantity: 28, lowStockThreshold: 8 },
+  { sku: 'SNK007', name: 'Wafer Rolls', category: 'Snacks', sellingPrice: 1.15, stockQuantity: 25, lowStockThreshold: 8 },
+  { sku: 'SNK008', name: 'Gummy Candy Pack', category: 'Snacks', sellingPrice: 0.6, stockQuantity: 38, lowStockThreshold: 10 },
+  { sku: 'PER004', name: 'Hand Sanitizer 50ml', category: 'Personal Care', sellingPrice: 1.25, stockQuantity: 22, lowStockThreshold: 6 },
+  { sku: 'PER005', name: 'Wet Wipes 20pcs', category: 'Personal Care', sellingPrice: 0.9, stockQuantity: 30, lowStockThreshold: 8 },
+  { sku: 'PER006', name: 'Deodorant Roll-On', category: 'Personal Care', sellingPrice: 2.75, stockQuantity: 14, lowStockThreshold: 5 },
+  { sku: 'HOM004', name: 'Trash Bags Roll', category: 'Household', sellingPrice: 1.3, stockQuantity: 24, lowStockThreshold: 6 },
+  { sku: 'HOM005', name: 'AA Batteries 4-Pack', category: 'Household', sellingPrice: 2.2, stockQuantity: 18, lowStockThreshold: 5 },
+  { sku: 'BEV002', name: 'Ovaltine Sachet', category: 'Beverages', sellingPrice: 0.35, stockQuantity: 60, lowStockThreshold: 15 },
+  { sku: 'BEV003', name: 'Jasmine Tea Bags', category: 'Beverages', sellingPrice: 1.8, stockQuantity: 16, lowStockThreshold: 5 },
+  { sku: 'BEV004', name: 'Condensed Milk Can', category: 'Beverages', sellingPrice: 1.35, stockQuantity: 22, lowStockThreshold: 6 },
 ] as const;
 
 const sales = [
@@ -177,7 +197,9 @@ function assertCompleteSeed(snapshot: {
   }
 
   const productsBySku = new Map(snapshot.products.map((product) => [product.sku, product]));
-  if (snapshot.products.length !== products.length) throw new Error('Expected exactly 20 demo products');
+  if (snapshot.products.length !== products.length) {
+    throw new Error(`Expected exactly ${products.length} demo products`);
+  }
   for (const expected of products) {
     const actual = productsBySku.get(expected.sku);
     if (!actual || actual.id !== productId(expected.sku) || actual.businessId !== business.id
@@ -252,7 +274,7 @@ async function seedDemo() {
     argon2.hash(cashierPassword, { type: argon2.argon2id }),
   ]);
 
-  const created = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+  const { created, isFresh } = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const existingBusiness = await tx.business.findUnique({ where: { id: business.id } });
     const sameNameBusiness = await tx.business.findFirst({ where: { name: business.name } });
     if (sameNameBusiness && sameNameBusiness.id !== business.id) {
@@ -267,8 +289,20 @@ async function seedDemo() {
       const snapshot = await loadSnapshot(tx);
       if (snapshot && snapshot.users.length + snapshot.products.length
         + snapshot.sales.length + snapshot.movements.length > 0) {
-        assertCompleteSeed(snapshot);
-        return false;
+        const existingSkus = new Set(snapshot.products.map((product) => product.sku));
+        const missingProducts = products.filter((product) => !existingSkus.has(product.sku));
+        for (const product of missingProducts) {
+          const { category: _category, ...productData } = product;
+          await tx.product.create({
+            data: {
+              id: productId(product.sku),
+              businessId: business.id,
+              ...productData,
+              stockQuantity: product.stockQuantity + (soldQuantities.get(product.sku) ?? 0),
+            },
+          });
+        }
+        return { created: missingProducts.length > 0, isFresh: false };
       }
     }
 
@@ -368,11 +402,13 @@ async function seedDemo() {
       }
     }
 
-    return true;
+    return { created: true, isFresh: true };
   });
 
   const snapshot = await loadSnapshot(prisma);
-  assertCompleteSeed(snapshot);
+  if (isFresh) {
+    assertCompleteSeed(snapshot);
+  }
   console.log(JSON.stringify({
     business: { name: business.name, created },
     owner: { email: owner.email },

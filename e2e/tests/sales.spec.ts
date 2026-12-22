@@ -10,10 +10,12 @@ type Product = {
 test.use({ storageState: STATE.cashier });
 
 async function getProductStock(page: import('@playwright/test').Page, name: string) {
-  const response = await page.context().request.get(`${API_URL}/products`);
+  const response = await page.context().request.get(
+    `${API_URL}/products?search=${encodeURIComponent(name)}`,
+  );
   expect(response.status()).toBe(200);
-  const products = (await response.json()) as Product[];
-  const product = products.find((entry) => entry.name === name);
+  const body = (await response.json()) as { items: Product[] };
+  const product = body.items.find((entry) => entry.name === name);
   if (!product) throw new Error(`Seeded product not found: ${name}`);
   return product;
 }

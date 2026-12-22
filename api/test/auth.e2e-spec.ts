@@ -480,8 +480,9 @@ describe('Vendra API E2E', () => {
       await cashierA.agent.get(`/sales/${cashierBSale.body.id}`).expect(404);
       await cashierA.agent.get(`/saleItems?saleId=${ownerSale.body.id}`).expect(404);
       await cashierA.agent.get('/saleItems').expect(200).expect(({ body }) => {
-        expect(body).toHaveLength(1);
-        expect(body[0].saleId).toBe(cashierASale.body.id);
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0].saleId).toBe(cashierASale.body.id);
+        expect(body.total).toBe(1);
       });
       await cashierA.agent.patch(`/sales/${cashierBSale.body.id}/void`).expect(404);
       await agent.get(`/sales/${cashierASale.body.id}`).expect(200);
